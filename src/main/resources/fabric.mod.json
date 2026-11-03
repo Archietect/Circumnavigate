@@ -1,0 +1,53 @@
+{
+	"schemaVersion": 1,
+	"id": "${mod_id}",
+	"version": "${mod_version}",
+	"name": "${mod_name}",
+	"description": "Finite, Tiled, Seamless World Wrapping",
+	"authors": [
+		"Famro Fexl",
+        "Skidam"
+	],
+	"contact": {
+		"homepage": "https://modrinth.com/project/circumnavigate",
+		"sources": "https://github.com/FamroFexl/Circumnavigate-26.3",
+		"issues": "https://github.com/FamroFexl/Circumnavigate-26.3/issues"
+	},
+	"license": "AGPL-3.0",
+	"icon": "assets/circumnavigate/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+          "com.fexl.circumnavigate.Circumnavigate"
+		],
+		"client": [
+          "com.fexl.circumnavigate.CircumnavigateClient"
+		],
+        "server": [
+          "com.fexl.circumnavigate.CircumnavigateServer"
+        ]
+	},
+    "accessWidener": "circumnavigate.accesswidener",
+	"mixins": [
+		"minecraft.mixins.json",
+		{
+			"config": "minecraft-client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"custom": {
+		"loom:injected_interfaces": {
+			"net/minecraft/server/level/ServerPlayer": ["com/fexl/circumnavigate/injected/ServerPlayerInjector"],
+			"net/minecraft/world/level/Level": ["com/fexl/circumnavigate/injected/DimensionTransformerInjector"],
+			"net/minecraft/world/level/BlockGetter": ["com/fexl/circumnavigate/injected/DimensionTransformerInjector"],
+			"net/minecraft/world/level/EntityGetter": ["com/fexl/circumnavigate/injected/DimensionTransformerInjector"],
+			"net/minecraft/server/level/ChunkTracker": ["com/fexl/circumnavigate/injected/DimensionTransformerInjector"]
+		}
+	},
+	"depends": {
+		"fabricloader": ">=${fabric_loader_version}",
+		"minecraft": "${mc_version}",
+		"java": ">=${java_version}",
+		"fabric-api": ">=${fabric_api_version}"
+	}
+}

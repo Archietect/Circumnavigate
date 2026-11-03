@@ -1,0 +1,79 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT'
+}
+
+def versionProperties = new Properties()
+file('versions/26.3/gradle.properties').withInputStream { versionProperties.load(it) }
+
+group = 'com.fexl'
+version = '0.8.0+26.3'
+base {
+    archivesName = 'circumnavigate'
+}
+
+repositories {
+    maven { url = 'https://maven.fabricmc.net/' }
+}
+
+loom {
+    splitEnvironmentSourceSets()
+    mods {
+        circumnavigate {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+    accessWidenerPath = file('src/main/resources/circumnavigate.accesswidener')
+}
+
+sourceSets {
+    main {
+        java {
+            // Sodium and Iris hooks target the 1.21 rendering internals and are
+            // intentionally disabled until separately ported for 26.3.
+            exclude 'com/fexl/circumnavigate/compat/**'
+        }
+    }
+    client {
+        java {
+            exclude 'com/fexl/circumnavigate/compat/**'
+        }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${versionProperties.getProperty('minecraft_version')}"
+    implementation "net.fabricmc:fabric-loader:${versionProperties.getProperty('fabric_loader_version')}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${versionProperties.getProperty('fabric_api_version')}"
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') {
+        expand(
+            mod_id: 'circumnavigate',
+            mod_name: 'Circumnavigate',
+            mod_version: project.version,
+            mc_version: versionProperties.getProperty('minecraft_version'),
+            fabric_loader_version: versionProperties.getProperty('fabric_loader_version'),
+            java_version: versionProperties.getProperty('java_version'),
+            fabric_api_version: versionProperties.getProperty('fabric_api_version')
+        )
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = Integer.parseInt(versionProperties.getProperty('java_version'))
+}
+
+java {
+    sourceCompatibility = JavaVersion.toVersion(versionProperties.getProperty('java_version'))
+    targetCompatibility = JavaVersion.toVersion(versionProperties.getProperty('java_version'))
+}
+
+jar {
+    from('LICENSE') {
+        rename { "${it}_circumnavigate" }
+    }
+}
