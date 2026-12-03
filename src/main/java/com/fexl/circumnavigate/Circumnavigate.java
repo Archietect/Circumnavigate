@@ -18,7 +18,7 @@ public class Circumnavigate implements ModInitializer {
 
 	@Override
 	public void onInitialize() {
-		PayloadTypeRegistry.configurationS2C().register(DimensionWrappingPayload.TYPE, DimensionWrappingPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundConfiguration().register(DimensionWrappingPayload.TYPE, DimensionWrappingPayload.STREAM_CODEC);
 
 		/**
 		PayloadTypeRegistry.playS2C().register(ChunkLoadingLevelsPayload.TYPE, ChunkLoadingLevelsPayload.STREAM_CODEC);

@@ -7,11 +7,13 @@ package com.fexl.circumnavigate.client.gui.components;
 import com.google.common.collect.ImmutableList;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.OptionInstance;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
-import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -27,7 +29,7 @@ import java.util.function.Function;
  * A CycleButton with an {@code updateValues()} function to update {@code values}
  */
 public class MutableCycleButton<T> extends AbstractButton {
-	public static final BooleanSupplier DEFAULT_ALT_LIST_SELECTOR = Screen::hasAltDown;
+	public static final BooleanSupplier DEFAULT_ALT_LIST_SELECTOR = () -> Minecraft.getInstance().hasAltDown();
 	private static final List<Boolean> BOOLEAN_OPTIONS = ImmutableList.of(Boolean.TRUE, Boolean.FALSE);
 	private final Component name;
 	private int index;
@@ -73,8 +75,14 @@ public class MutableCycleButton<T> extends AbstractButton {
 	}
 
 	@Override
-	public void onPress() {
-		if (Screen.hasShiftDown()) {
+	protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+		this.extractDefaultSprite(graphics);
+		this.extractDefaultLabel(graphics.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE));
+	}
+
+	@Override
+	public void onPress(InputWithModifiers input) {
+		if (input.hasShiftDown()) {
 			this.cycleValue(-1);
 		} else {
 			this.cycleValue(1);

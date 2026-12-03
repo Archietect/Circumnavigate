@@ -7,9 +7,10 @@ package com.fexl.circumnavigate.mixin.entity.collisions;
 import com.fexl.circumnavigate.core.DimensionTransformer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.AbortableIterationConsumer;
-import net.minecraft.util.profiling.ProfilerFiller;
+import net.minecraft.util.Continuation;
+import net.minecraft.util.profiling.Profiler;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.boss.EnderDragonPart;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.entity.EntityTypeTest;
@@ -28,7 +29,6 @@ import java.util.function.Predicate;
 @Mixin(Level.class)
 public abstract class LevelMixin<T extends Entity> {
 	@Shadow protected abstract LevelEntityGetter<Entity> getEntities();
-	@Shadow public abstract ProfilerFiller getProfiler();
 
 	Level thiz = (Level) (Object) this;
 
@@ -42,18 +42,18 @@ public abstract class LevelMixin<T extends Entity> {
 	 */
 	@Inject(method = "getEntities(Lnet/minecraft/world/level/entity/EntityTypeTest;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;Ljava/util/List;I)V", at = @At("HEAD"), cancellable = true)
 	public void getEntities(EntityTypeTest<Entity, T> entityTypeTest, AABB bounds, Predicate<? super T> predicate, List<? super T> output, int maxResults, CallbackInfo ci) {
-		if(thiz.isClientSide) return;
+		if(thiz.isClientSide()) return;
 		ci.cancel();
 		DimensionTransformer transformer = thiz.getTransformer();
 
-		this.getProfiler().incrementCounter("getEntities");
+		Profiler.get().incrementCounter("getEntities");
 		List<AABB> boxes = transformer.AABoundingBox.splitAcrossBounds(bounds);
 		for(AABB box : boxes) {
 			this.getEntities().get(entityTypeTest, box, entity -> {
 				if (predicate.test(entity)) {
 					output.add(entity);
 					if (output.size() >= maxResults) {
-						return AbortableIterationConsumer.Continuation.ABORT;
+						return Continuation.ABORT;
 					}
 				}
 
@@ -63,13 +63,13 @@ public abstract class LevelMixin<T extends Entity> {
 						if (entity2 != null && predicate.test(entity2)) {
 							output.add(entity2);
 							if (output.size() >= maxResults) {
-								return AbortableIterationConsumer.Continuation.ABORT;
+								return Continuation.ABORT;
 							}
 						}
 					}
 				}
 
-				return AbortableIterationConsumer.Continuation.CONTINUE;
+				return Continuation.CONTINUE;
 			});
 		}
 	}

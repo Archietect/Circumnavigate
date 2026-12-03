@@ -1,4 +1,4 @@
-classTweaker v1 official
+classTweaker v2 official
 
 #Chunk modification
 accessible class net/minecraft/server/level/ChunkMap$TrackedEntity
@@ -6,7 +6,6 @@ accessible class net/minecraft/server/level/ChunkMap$DistanceManager
 accessible method net/minecraft/server/level/ChunkMap isChunkTracked (Lnet/minecraft/server/level/ServerPlayer;II)Z
 accessible field net/minecraft/server/level/ChunkMap level Lnet/minecraft/server/level/ServerLevel;
 
-accessible class net/minecraft/server/level/DistanceManager$ChunkTicketTracker
 accessible class net/minecraft/server/level/DistanceManager$FixedPlayerDistanceChunkTracker
 accessible class net/minecraft/server/level/DistanceManager$PlayerTicketTracker
 
@@ -33,30 +32,12 @@ accessible field net/minecraft/network/protocol/game/ClientboundSectionBlocksUpd
 accessible field net/minecraft/network/protocol/game/ClientboundSectionBlocksUpdatePacket positions [S
 accessible field net/minecraft/network/protocol/game/ClientboundSectionBlocksUpdatePacket states [Lnet/minecraft/world/level/block/state/BlockState;
 
-accessible field net/minecraft/network/protocol/game/ServerboundInteractPacket action Lnet/minecraft/network/protocol/game/ServerboundInteractPacket$Action;
-accessible class net/minecraft/network/protocol/game/ServerboundInteractPacket$InteractionAtLocationAction
-accessible class net/minecraft/network/protocol/game/ServerboundInteractPacket$Action
-accessible field net/minecraft/network/protocol/game/ServerboundInteractPacket$InteractionAtLocationAction hand Lnet/minecraft/world/InteractionHand;
-accessible field net/minecraft/network/protocol/game/ServerboundInteractPacket$InteractionAtLocationAction location Lnet/minecraft/world/phys/Vec3;
-
 accessible field net/minecraft/network/protocol/game/ClientboundPlayerLookAtPacket x D
 accessible field net/minecraft/network/protocol/game/ClientboundPlayerLookAtPacket y D
 accessible field net/minecraft/network/protocol/game/ClientboundPlayerLookAtPacket z D
 accessible field net/minecraft/network/protocol/game/ClientboundPlayerLookAtPacket entity I
 accessible field net/minecraft/network/protocol/game/ClientboundPlayerLookAtPacket toAnchor Lnet/minecraft/commands/arguments/EntityAnchorArgument$Anchor;
 accessible field net/minecraft/network/protocol/game/ClientboundPlayerLookAtPacket atEntity Z
-
-#Worldgen
-accessible class net/minecraft/world/level/levelgen/DensityFunctions$WeirdScaledSampler
-accessible field net/minecraft/world/level/levelgen/DensityFunctions$WeirdScaledSampler$RarityValueMapper mapper Lit/unimi/dsi/fastutil/doubles/Double2DoubleFunction;
-
-accessible method net/minecraft/world/level/levelgen/synth/SimplexNoise getCornerNoise3D (IDDDD)D
-accessible method net/minecraft/world/level/levelgen/synth/SimplexNoise p (I)I
-
-#For debugging
-accessible method net/minecraft/world/level/pathfinder/Path setDebug ([Lnet/minecraft/world/level/pathfinder/Node;[Lnet/minecraft/world/level/pathfinder/Node;Ljava/util/Set;)V
-accessible field net/minecraft/world/level/pathfinder/Target bestHeuristic F
-accessible field net/minecraft/world/level/pathfinder/Target reached Z
 
 accessible field net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl connection Lnet/minecraft/network/Connection;
 accessible field net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl minecraft Lnet/minecraft/client/Minecraft;
@@ -66,7 +47,6 @@ accessible method net/minecraft/server/network/ServerGamePacketListenerImpl cont
 accessible method net/minecraft/server/network/ServerGamePacketListenerImpl clampHorizontal (D)D
 accessible method net/minecraft/server/network/ServerGamePacketListenerImpl clampVertical (D)D
 accessible method net/minecraft/server/network/ServerCommonPacketListenerImpl isSingleplayerOwner ()Z
-accessible method net/minecraft/server/network/ServerGamePacketListenerImpl isPlayerCollidingWithAnythingNew (Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/world/phys/AABB;DDD)Z
 accessible method net/minecraft/server/network/ServerGamePacketListenerImpl noBlocksAround (Lnet/minecraft/world/entity/Entity;)Z
 
 accessible field net/minecraft/server/network/ServerGamePacketListenerImpl tickCount I
@@ -94,3 +74,7 @@ accessible field net/minecraft/server/network/ServerGamePacketListenerImpl clien
 accessible field net/minecraft/world/entity/ai/navigation/PathNavigation mob Lnet/minecraft/world/entity/Mob;
 accessible field net/minecraft/world/entity/ai/navigation/PathNavigation level Lnet/minecraft/world/level/Level;
 accessible method net/minecraft/world/entity/LivingEntity getHitbox ()Lnet/minecraft/world/phys/AABB;
+
+#Wrapped worldgen noise octave access
+accessible class net/minecraft/world/level/levelgen/synth/NoiseStack$Layer
+accessible field net/minecraft/world/level/levelgen/synth/NoiseStack layers [Lnet/minecraft/world/level/levelgen/synth/NoiseStack$Layer;

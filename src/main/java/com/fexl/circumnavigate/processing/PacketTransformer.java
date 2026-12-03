@@ -8,43 +8,35 @@ import com.fexl.circumnavigate.core.DimensionTransformer;
 import com.fexl.circumnavigate.storage.TransformerRequests;
 import com.mojang.logging.LogUtils;
 import io.netty.buffer.ByteBuf;
-import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.core.PositionAndRotation;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.particles.ParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.particles.VibrationParticleOption;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.PacketListener;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.network.protocol.common.custom.NeighborUpdatesDebugPayload;
-import net.minecraft.network.protocol.common.custom.PathfindingDebugPayload;
 import net.minecraft.network.protocol.game.*;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvent;
 import net.minecraft.util.Mth;
-import net.minecraft.world.damagesource.DamageType;
-import net.minecraft.world.entity.RelativeMovement;
+import net.minecraft.world.entity.PositionMoveRotation;
+import net.minecraft.world.entity.Relative;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.gameevent.BlockPositionSource;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
-import net.minecraft.world.level.pathfinder.Node;
-import net.minecraft.world.level.pathfinder.Path;
-import net.minecraft.world.level.pathfinder.Target;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 import org.slf4j.Logger;
 
 import java.lang.reflect.InvocationTargetException;
@@ -102,13 +94,13 @@ public class PacketTransformer {
 	}
 
 	private static <B extends ByteBuf, T> T newBuffer(StreamCodec<B, T> codec, BufferFiller<B> filler) {
-		B buffer = (B) new RegistryFriendlyByteBuf(PacketByteBufs.create(), TransformerRequests.server.registryAccess());
+		B buffer = (B) new RegistryFriendlyByteBuf(Unpooled.buffer(), TransformerRequests.server.registryAccess());
 		filler.fill(buffer);
 		return codec.decode(buffer);
 	}
 
 	private static DimensionTransformer playerTransformer(ServerPlayer serverPlayer) {
-		return serverPlayer.serverLevel().getTransformer();
+		return serverPlayer.level().getTransformer();
 	}
 
 	private static double getClientX(ServerPlayer player, double packetX) {
@@ -176,383 +168,158 @@ public class PacketTransformer {
 	}
 
 	private static ServerboundPlayerActionPacket transformPacket(ServerboundPlayerActionPacket packet, ServerPlayer player) {
-		return newBuffer(ServerboundPlayerActionPacket.STREAM_CODEC, buffer -> {
-			buffer.writeEnum(packet.getAction());
-			buffer.writeBlockPos(getServerBlockPos(player, packet.getPos()));
-			buffer.writeByte(packet.getDirection().get3DDataValue());
-			buffer.writeVarInt(packet.getSequence());
-		});
+		return new ServerboundPlayerActionPacket(packet.getAction(), getServerBlockPos(player, packet.getPos()), packet.getDirection(), packet.getSequence());
 	}
 
 	private static ServerboundBlockEntityTagQueryPacket transformPacket(ServerboundBlockEntityTagQueryPacket packet, ServerPlayer player) {
-		return newBuffer(ServerboundBlockEntityTagQueryPacket.STREAM_CODEC, buffer -> {
-			buffer.writeVarInt(packet.getTransactionId());
-			buffer.writeBlockPos(getServerBlockPos(player, packet.getPos()));
-		});
+		return new ServerboundBlockEntityTagQueryPacket(packet.getTransactionId(), getServerBlockPos(player, packet.getPos()));
 	}
 
 	private static ServerboundInteractPacket transformPacket(ServerboundInteractPacket packet, ServerPlayer player) {
-		return newBuffer(ServerboundInteractPacket.STREAM_CODEC, buffer -> {
-			buffer.writeVarInt(packet.getTarget(player.serverLevel()).getId());
-			buffer.writeEnum(packet.action.getType());
-
-			if(packet.action instanceof ServerboundInteractPacket.InteractionAtLocationAction locationAction) {
-				buffer.writeFloat((float)getServerX(player, locationAction.location.x));
-				buffer.writeFloat((float)locationAction.location.y);
-				buffer.writeFloat((float)getServerZ(player, locationAction.location.z));
-				buffer.writeEnum(locationAction.hand);
-			}
-			else packet.action.write(buffer);
-
-			buffer.writeBoolean(packet.isUsingSecondaryAction());
-		});
+		return new ServerboundInteractPacket(packet.entityId(), packet.hand(), getServerVec3(player, packet.location()), packet.usingSecondaryAction());
 	}
 
 	private static ServerboundMovePlayerPacket.Pos transformPacket(ServerboundMovePlayerPacket.Pos packet, ServerPlayer player) {
 		player.setClientX(packet.getX(0));
 		player.setClientZ(packet.getZ(0));
 
-		return newBuffer(ServerboundMovePlayerPacket.Pos.STREAM_CODEC, buffer -> {
-			buffer.writeDouble(getServerX(player, packet.getX(0)));
-			buffer.writeDouble(packet.getY(0));
-			buffer.writeDouble(getServerZ(player, packet.getZ(0)));
-			buffer.writeByte(packet.isOnGround() ? 1 : 0);
-		});
+		return new ServerboundMovePlayerPacket.Pos(getServerX(player, packet.getX(0)), packet.getY(0), getServerZ(player, packet.getZ(0)), packet.isOnGround(), packet.horizontalCollision());
 	}
 
 	private static ServerboundMovePlayerPacket.PosRot transformPacket(ServerboundMovePlayerPacket.PosRot packet, ServerPlayer player) {
 		player.setClientX(packet.getX(0));
 		player.setClientZ(packet.getZ(0));
 
-		return newBuffer(ServerboundMovePlayerPacket.PosRot.STREAM_CODEC, buffer -> {
-			buffer.writeDouble(getServerX(player, packet.getX(0)));
-			buffer.writeDouble(packet.getY(0));
-			buffer.writeDouble(getServerZ(player, packet.getZ(0)));
-			buffer.writeFloat(packet.getYRot(0));
-			buffer.writeFloat(packet.getXRot(0));
-			buffer.writeByte(packet.isOnGround() ? 1 : 0);
-		});
+		return new ServerboundMovePlayerPacket.PosRot(getServerX(player, packet.getX(0)), packet.getY(0), getServerZ(player, packet.getZ(0)), packet.getYRot(0), packet.getXRot(0), packet.isOnGround(), packet.horizontalCollision());
 	}
 
 	private static ServerboundMoveVehiclePacket transformPacket(ServerboundMoveVehiclePacket packet, ServerPlayer player) {
-		return newBuffer(ServerboundMoveVehiclePacket.STREAM_CODEC, buffer -> {
-			buffer.writeDouble(getServerX(player, packet.getX()));
-			buffer.writeDouble(packet.getY());
-			buffer.writeDouble(getServerZ(player, packet.getZ()));
-			buffer.writeFloat(packet.getYRot());
-			buffer.writeFloat(packet.getXRot());
-		});
+		PositionAndRotation movingTo = packet.movingTo();
+		return new ServerboundMoveVehiclePacket(PositionAndRotation.of(getServerVec3(player, movingTo.position()), movingTo.yRot(), movingTo.xRot()), packet.onGround());
 	}
 
 	private static ServerboundJigsawGeneratePacket transformPacket(ServerboundJigsawGeneratePacket packet, ServerPlayer player) {
-		return newBuffer(ServerboundJigsawGeneratePacket.STREAM_CODEC, buffer -> {
-			buffer.writeBlockPos(getServerBlockPos(player, packet.getPos()));
-			buffer.writeVarInt(packet.levels());
-			buffer.writeBoolean(packet.keepJigsaws());
-		});
+		return new ServerboundJigsawGeneratePacket(getServerBlockPos(player, packet.getPos()), packet.levels(), packet.keepJigsaws());
 	}
 
 	private static ServerboundSetCommandBlockPacket transformPacket(ServerboundSetCommandBlockPacket packet, ServerPlayer player) {
-		return newBuffer(ServerboundSetCommandBlockPacket.STREAM_CODEC, buffer -> {
-			buffer.writeBlockPos(getServerBlockPos(player, packet.getPos()));
-			buffer.writeUtf(packet.getCommand());
-			buffer.writeEnum(packet.getMode());
-			int i = 0;
-			if (packet.isTrackOutput()) {
-				i |= 1;
-			}
-
-			if (packet.isConditional()) {
-				i |= 2;
-			}
-
-			if (packet.isAutomatic()) {
-				i |= 4;
-			}
-
-			buffer.writeByte(i);
-		});
+		return new ServerboundSetCommandBlockPacket(getServerBlockPos(player, packet.getPos()), packet.getCommand(), packet.getMode(), packet.isTrackOutput(), packet.isConditional(), packet.isAutomatic());
 	}
 
 	private static ServerboundSetJigsawBlockPacket transformPacket(ServerboundSetJigsawBlockPacket packet, ServerPlayer player) {
-		return newBuffer(ServerboundSetJigsawBlockPacket.STREAM_CODEC, buffer -> {
-			buffer.writeBlockPos(getServerBlockPos(player, packet.getPos()));
-			buffer.writeResourceLocation(packet.getName());
-			buffer.writeResourceLocation(packet.getTarget());
-			buffer.writeResourceLocation(packet.getPool());
-			buffer.writeUtf(packet.getFinalState());
-			buffer.writeUtf(packet.getJoint().getSerializedName());
-			buffer.writeVarInt(packet.getSelectionPriority());
-			buffer.writeVarInt(packet.getPlacementPriority());
-		});
+		return new ServerboundSetJigsawBlockPacket(getServerBlockPos(player, packet.getPos()), packet.getName(), packet.getTarget(), packet.getPool(), packet.getFinalState(), packet.getJoint(), packet.getSelectionPriority(), packet.getPlacementPriority());
 	}
 
 	private static ServerboundSetStructureBlockPacket transformPacket(ServerboundSetStructureBlockPacket packet, ServerPlayer player) {
-		return newBuffer(ServerboundSetStructureBlockPacket.STREAM_CODEC, buffer -> {
-			buffer.writeBlockPos(getServerBlockPos(player, packet.getPos()));
-			buffer.writeEnum(packet.getUpdateType());
-			buffer.writeEnum(packet.getMode());
-			buffer.writeUtf(packet.getName());
-			buffer.writeByte(packet.getOffset().getX());
-			buffer.writeByte(packet.getOffset().getY());
-			buffer.writeByte(packet.getOffset().getZ());
-			buffer.writeByte(packet.getSize().getX());
-			buffer.writeByte(packet.getSize().getY());
-			buffer.writeByte(packet.getSize().getZ());
-			buffer.writeEnum(packet.getMirror());
-			buffer.writeEnum(packet.getRotation());
-			buffer.writeUtf(packet.getData());
-			buffer.writeFloat(packet.getIntegrity());
-			buffer.writeVarLong(packet.getSeed());
-			int i = 0;
-			if (packet.isIgnoreEntities()) {
-				i |= 1;
-			}
-
-			if (packet.isShowAir()) {
-				i |= 2;
-			}
-
-			if (packet.isShowBoundingBox()) {
-				i |= 4;
-			}
-
-			buffer.writeByte(i);
-		});
+		return new ServerboundSetStructureBlockPacket(getServerBlockPos(player, packet.getPos()), packet.getUpdateType(), packet.getMode(), packet.getName(), packet.getOffset(), packet.getSize(), packet.getMirror(), packet.getRotation(), packet.getData(), packet.isIgnoreEntities(), packet.isStrict(), packet.isShowAir(), packet.isShowBoundingBox(), packet.getIntegrity(), packet.getSeed());
 	}
 
 	private static ServerboundSignUpdatePacket transformPacket(ServerboundSignUpdatePacket packet, ServerPlayer player) {
-		return newBuffer(ServerboundSignUpdatePacket.STREAM_CODEC, buffer -> {
-			buffer.writeBlockPos(getServerBlockPos(player, packet.getPos()));
-			buffer.writeBoolean(packet.isFrontText());
-
-			for (int i = 0; i < 4; i++) {
-				buffer.writeUtf(packet.getLines()[i]);
-			}
-		});
+		return new ServerboundSignUpdatePacket(getServerBlockPos(player, packet.pos()), packet.lines(), packet.slot());
 	}
 
 	private static ServerboundUseItemOnPacket transformPacket(ServerboundUseItemOnPacket packet, ServerPlayer player) {
-		return newBuffer(ServerboundUseItemOnPacket.STREAM_CODEC, buffer -> {
-			buffer.writeEnum(packet.getHand());
-
-			DimensionTransformer transformer = playerTransformer(player);
-			BlockHitResult oldBlockHit = packet.getHitResult();
-			BlockHitResult newBlockHit = new BlockHitResult(getServerVec3(player, oldBlockHit.getLocation()), oldBlockHit.getDirection(), getServerBlockPos(player, oldBlockHit.getBlockPos()), oldBlockHit.isInside());
-			buffer.writeBlockHitResult(newBlockHit);
-
-			buffer.writeVarInt(packet.getSequence());
-		});
+		BlockHitResult oldBlockHit = packet.hitResult();
+		BlockHitResult newBlockHit = new BlockHitResult(getServerVec3(player, oldBlockHit.getLocation()), oldBlockHit.getDirection(), getServerBlockPos(player, oldBlockHit.getBlockPos()), oldBlockHit.isInside());
+		return new ServerboundUseItemOnPacket(packet.hand(), newBlockHit, packet.sequence());
 	}
 
 	private static ClientboundLoginPacket transformPacket(ClientboundLoginPacket packet, ServerPlayer player) {
-		return newBuffer(ClientboundLoginPacket.STREAM_CODEC, buffer -> {
-			buffer.writeInt(packet.playerId());
-			buffer.writeBoolean(packet.hardcore());
-			buffer.writeCollection(packet.levels(), FriendlyByteBuf::writeResourceKey);
-			buffer.writeVarInt(packet.maxPlayers());
-			buffer.writeVarInt(getLimitedDistance(player, packet.chunkRadius()));
-			buffer.writeVarInt(getLimitedDistance(player, packet.simulationDistance()));
-			buffer.writeBoolean(packet.reducedDebugInfo());
-			buffer.writeBoolean(packet.showDeathScreen());
-			buffer.writeBoolean(packet.doLimitedCrafting());
-			packet.commonPlayerSpawnInfo().write(buffer);
-			buffer.writeBoolean(packet.enforcesSecureChat());
-		});
+		return new ClientboundLoginPacket(packet.playerId(), packet.hardcore(), packet.levels(), packet.maxPlayers(), getLimitedDistance(player, packet.chunkRadius()), getLimitedDistance(player, packet.simulationDistance()), packet.reducedDebugInfo(), packet.showDeathScreen(), packet.doLimitedCrafting(), packet.commonPlayerSpawnInfo(), packet.onlineMode(), packet.enforcesSecureChat());
 	}
 
 	private static ClientboundSetChunkCacheRadiusPacket transformPacket(ClientboundSetChunkCacheRadiusPacket packet, ServerPlayer player) {
-		return newBuffer(ClientboundSetChunkCacheRadiusPacket.STREAM_CODEC, buffer -> {
-			buffer.writeVarInt(getLimitedDistance(player, packet.getRadius()));
-		});
+		return new ClientboundSetChunkCacheRadiusPacket(getLimitedDistance(player, packet.getRadius()));
 	}
 
 	private static ClientboundSetSimulationDistancePacket transformPacket(ClientboundSetSimulationDistancePacket packet, ServerPlayer player) {
-		return newBuffer(ClientboundSetSimulationDistancePacket.STREAM_CODEC, buffer -> {
-			buffer.writeVarInt(getLimitedDistance(player, packet.simulationDistance()));
-		});
+		return new ClientboundSetSimulationDistancePacket(getLimitedDistance(player, packet.simulationDistance()));
 	}
 
 	private static ClientboundSetChunkCacheCenterPacket transformPacket(ClientboundSetChunkCacheCenterPacket packet, ServerPlayer player) {
-		return newBuffer(ClientboundSetChunkCacheCenterPacket.STREAM_CODEC, buffer -> {
-			ChunkPos newPos = getClientChunkPos(player, new ChunkPos(packet.getX(), packet.getZ()));
-			buffer.writeVarInt(newPos.x);
-			buffer.writeVarInt(newPos.z);
-		});
+		ChunkPos newPos = getClientChunkPos(player, new ChunkPos(packet.getX(), packet.getZ()));
+		return new ClientboundSetChunkCacheCenterPacket(newPos.x(), newPos.z());
 	}
 
 	private static ClientboundLightUpdatePacket transformPacket(ClientboundLightUpdatePacket packet, ServerPlayer player) {
-		return newBuffer(ClientboundLightUpdatePacket.STREAM_CODEC, buffer -> {
-			ChunkPos newPos = getClientChunkPos(player, new ChunkPos(packet.getX(), packet.getZ()));
-			buffer.writeVarInt(newPos.x);
-			buffer.writeVarInt(newPos.z);
-			packet.getLightData().write(buffer);
-		});
+		ChunkPos newPos = getClientChunkPos(player, new ChunkPos(packet.x(), packet.z()));
+		return new ClientboundLightUpdatePacket(newPos.x(), newPos.z(), packet.lightData());
 	}
 
 	private static ClientboundLevelChunkWithLightPacket transformPacket(ClientboundLevelChunkWithLightPacket packet, ServerPlayer player) {
-		return newBuffer(ClientboundLevelChunkWithLightPacket.STREAM_CODEC, buffer -> {
-			ChunkPos newPos = getClientChunkPos(player, new ChunkPos(packet.getX(), packet.getZ()));
-			buffer.writeInt(newPos.x);
-			buffer.writeInt(newPos.z);
-			packet.getChunkData().write(buffer);
-			packet.getLightData().write(buffer);
-		});
+		ChunkPos newPos = getClientChunkPos(player, new ChunkPos(packet.x(), packet.z()));
+		return new ClientboundLevelChunkWithLightPacket(newPos.x(), newPos.z(), packet.chunkData(), packet.lightData());
 	}
 
 	private static ClientboundDamageEventPacket transformPacket(ClientboundDamageEventPacket packet, ServerPlayer player) {
-		return newBuffer(ClientboundDamageEventPacket.STREAM_CODEC, buffer -> {
-			buffer.writeVarInt(packet.entityId());
-			DamageType.STREAM_CODEC.encode(buffer, packet.sourceType());
-			buffer.writeVarInt(packet.sourceCauseId() + 1);
-			buffer.writeVarInt(packet.sourceDirectId() + 1);
-
-			Optional<Vec3> oldPos = packet.sourcePosition();
-			Optional<Vec3> newPos = Optional.empty();
-			if(oldPos.isPresent()) {
-				newPos = Optional.of(getClientVec3(player, oldPos.get()));
-			}
-			buffer.writeOptional(newPos, (friendlyByteBuf, vec3) -> {
-				friendlyByteBuf.writeDouble(vec3.x());
-				friendlyByteBuf.writeDouble(vec3.y());
-				friendlyByteBuf.writeDouble(vec3.z());
-			});
-		});
+		Optional<Vec3> oldPos = packet.sourcePosition();
+		Optional<Vec3> newPos = Optional.empty();
+		if(oldPos.isPresent()) {
+			newPos = Optional.of(getClientVec3(player, oldPos.get()));
+		}
+		return new ClientboundDamageEventPacket(packet.entityId(), packet.sourceType(), packet.sourceCauseId(), packet.sourceDirectId(), newPos);
 	}
 
 	private static ClientboundChunksBiomesPacket transformPacket(ClientboundChunksBiomesPacket packet, ServerPlayer player) {
-		return newBuffer(ClientboundChunksBiomesPacket.STREAM_CODEC, buffer -> {
-			List<ClientboundChunksBiomesPacket.ChunkBiomeData> newData = new ArrayList<>();
+		List<ClientboundChunksBiomesPacket.ChunkBiomeData> newData = new ArrayList<>();
 
-			packet.chunkBiomeData().stream().toList().forEach(chunkBiomeData -> {
-				newData.add(new ClientboundChunksBiomesPacket.ChunkBiomeData(getClientChunkPos(player, chunkBiomeData.pos()), chunkBiomeData.buffer()));
-			});
-
-			buffer.writeCollection(newData, (friendlyByteBuf, chunkBiomeData) -> chunkBiomeData.write(friendlyByteBuf));
+		packet.chunkBiomeData().forEach(chunkBiomeData -> {
+			newData.add(new ClientboundChunksBiomesPacket.ChunkBiomeData(getClientChunkPos(player, chunkBiomeData.pos()), chunkBiomeData.buffer()));
 		});
+
+		return new ClientboundChunksBiomesPacket(newData);
 	}
 
-	 private static ClientboundSoundPacket transformPacket(ClientboundSoundPacket packet, ServerPlayer player) {
-		 return newBuffer(ClientboundSoundPacket.STREAM_CODEC, buffer -> {
-			 SoundEvent.STREAM_CODEC.encode(buffer, packet.getSound());
-			 buffer.writeEnum(packet.getSource());
-			 buffer.writeInt((int) (getClientX(player, packet.getX()) * 8.0));
-			 buffer.writeInt((int) (packet.getY() * 8.0));
-			 buffer.writeInt((int) (getClientZ(player, packet.getZ()) * 8.0));
-			 buffer.writeFloat(packet.getVolume());
-			 buffer.writeFloat(packet.getPitch());
-			 buffer.writeLong(packet.getSeed());
-		 });
-	 }
-
+	private static ClientboundSoundPacket transformPacket(ClientboundSoundPacket packet, ServerPlayer player) {
+		return new ClientboundSoundPacket(packet.getSound(), packet.getSource(), getClientX(player, packet.getX()), packet.getY(), getClientZ(player, packet.getZ()), packet.getVolume(), packet.getPitch(), packet.getSeed());
+	}
 
 	private static ClientboundExplodePacket transformPacket(ClientboundExplodePacket packet, ServerPlayer player) {
-		return newBuffer(ClientboundExplodePacket.STREAM_CODEC, buffer -> {
-			DimensionTransformer transformer = player.serverLevel().getTransformer();
-
-			double clientWrappedX = getClientX(player, packet.getX());
-			double clientWrappedZ = getClientZ(player, packet.getZ());
-
-			buffer.writeDouble(clientWrappedX);
-			buffer.writeDouble(packet.getY());
-			buffer.writeDouble(clientWrappedZ);
-			buffer.writeFloat(packet.getPower());
-			int i = Mth.floor(clientWrappedX);
-			int j = Mth.floor(packet.getY());
-			int k = Mth.floor(clientWrappedZ);
-			buffer.writeCollection(packet.getToBlow(), (friendlyByteBuf, blockPos) -> {
-				int newX = getClientX(player, blockPos.getX());
-				int newZ = getClientZ(player, blockPos.getZ());
-
-				int l = newX - i;
-				int m = blockPos.getY() - j;
-				int n = newZ - k;
-				friendlyByteBuf.writeByte(l);
-				friendlyByteBuf.writeByte(m);
-				friendlyByteBuf.writeByte(n);
-			});
-			buffer.writeFloat(packet.getKnockbackX());
-			buffer.writeFloat(packet.getKnockbackY());
-			buffer.writeFloat(packet.getKnockbackZ());
-			buffer.writeEnum(packet.getBlockInteraction());
-			ParticleTypes.STREAM_CODEC.encode(buffer, packet.getSmallExplosionParticles());
-			ParticleTypes.STREAM_CODEC.encode(buffer, packet.getLargeExplosionParticles());
-			SoundEvent.STREAM_CODEC.encode(buffer, packet.getExplosionSound());
-		});
+		Vec3 center = packet.center();
+		return new ClientboundExplodePacket(getClientVec3(player, center), packet.radius(), packet.blockCount(), packet.playerKnockback(), packet.explosionParticle(), packet.explosionSound(), packet.blockParticles(), packet.playSound());
 	}
 
 	private static ClientboundLevelParticlesPacket transformPacket(ClientboundLevelParticlesPacket packet, ServerPlayer player) {
-		return newBuffer(ClientboundLevelParticlesPacket.STREAM_CODEC, buffer -> {
-			buffer.writeBoolean(packet.isOverrideLimiter());
-			buffer.writeDouble(getClientX(player, packet.getX()));
-			buffer.writeDouble(packet.getY());
-			buffer.writeDouble(getClientZ(player, packet.getZ()));
-			buffer.writeFloat(packet.getXDist());
-			buffer.writeFloat(packet.getYDist());
-			buffer.writeFloat(packet.getZDist());
-			buffer.writeFloat(packet.getMaxSpeed());
-			buffer.writeInt(packet.getCount());
+		ParticleOptions options = packet.particle();
 
-			ParticleOptions options = packet.getParticle();
+		//This particle is the only known one which uses a position.
+		if(options instanceof VibrationParticleOption particleOption) {
+			Optional<Vec3> position = particleOption.getDestination().getPosition(player.level());
+			Optional<Vec3> newPosition = Optional.empty();
+			if(position.isPresent()) newPosition = Optional.of(getClientVec3(player, position.get()));
+			if(newPosition.isPresent()) options = new VibrationParticleOption(new BlockPositionSource(new BlockPos(Mth.floor(newPosition.get().x), Mth.floor(newPosition.get().y), Mth.floor(newPosition.get().z))), particleOption.getArrivalInTicks());
+		}
 
-			//This particle is the only known one which uses a position.
-			if(options instanceof VibrationParticleOption particleOption) {
-				Optional<Vec3> position = particleOption.getDestination().getPosition(player.serverLevel());
-				Optional<Vec3> newPosition = Optional.empty();
-				if(position.isPresent()) newPosition = Optional.of(getClientVec3(player, position.get()));
-				if(newPosition.isPresent()) options = new VibrationParticleOption(new BlockPositionSource(new BlockPos(Mth.floor(newPosition.get().x), Mth.floor(newPosition.get().y), Mth.floor(newPosition.get().z))), particleOption.getArrivalInTicks());
-			}
-
-			ParticleTypes.STREAM_CODEC.encode(buffer, options);
-		});
+		return new ClientboundLevelParticlesPacket(options, packet.overrideLimiter(), packet.alwaysShow(), getClientX(player, packet.x()), packet.y(), getClientZ(player, packet.z()), packet.xDist(), packet.yDist(), packet.zDist(), packet.xMaxSpeed(), packet.yMaxSpeed(), packet.zMaxSpeed(), packet.count(), packet.randomizationType());
 	}
 
 	private static ClientboundOpenSignEditorPacket transformPacket(ClientboundOpenSignEditorPacket packet, ServerPlayer player) {
-		return newBuffer(ClientboundOpenSignEditorPacket.STREAM_CODEC, buffer -> {
-			buffer.writeBlockPos(getClientBlockPos(player, packet.getPos()));
-			buffer.writeBoolean(packet.isFrontText());
-		});
+		return new ClientboundOpenSignEditorPacket(getClientBlockPos(player, packet.pos()), packet.slot());
 	}
 
-
 	private static ClientboundBlockEventPacket transformPacket(ClientboundBlockEventPacket packet, ServerPlayer player) {
-		return newBuffer(ClientboundBlockEventPacket.STREAM_CODEC, buffer -> {
-			buffer.writeBlockPos(getClientBlockPos(player, packet.getPos()));
-			buffer.writeByte(packet.getB0());
-			buffer.writeByte(packet.getB1());
-			ByteBufCodecs.registry(Registries.BLOCK).encode(buffer, packet.getBlock());
-		});
-
+		return new ClientboundBlockEventPacket(getClientBlockPos(player, packet.getPos()), packet.getBlock(), packet.getB0(), packet.getB1());
 	}
 
 	private static ClientboundForgetLevelChunkPacket transformPacket(ClientboundForgetLevelChunkPacket packet, ServerPlayer player) {
-		return newBuffer(ClientboundForgetLevelChunkPacket.STREAM_CODEC, buffer -> {
-			buffer.writeChunkPos(getClientChunkPos(player, packet.pos()));
-		});
+		return new ClientboundForgetLevelChunkPacket(getClientChunkPos(player, packet.pos()));
 	}
 
 	private static ClientboundBlockUpdatePacket transformPacket(ClientboundBlockUpdatePacket packet, ServerPlayer player) {
-		return newBuffer(ClientboundBlockUpdatePacket.STREAM_CODEC, buffer -> {
-			buffer.writeBlockPos(getClientBlockPos(player, packet.getPos()));
-			ByteBufCodecs.idMapper(Block.BLOCK_STATE_REGISTRY).encode(buffer, packet.getBlockState());
-		});
+		return new ClientboundBlockUpdatePacket(getClientBlockPos(player, packet.getPos()), packet.getBlockState());
 	}
 
 	private static ClientboundBlockDestructionPacket transformPacket(ClientboundBlockDestructionPacket packet, ServerPlayer player) {
-		return newBuffer(ClientboundBlockDestructionPacket.STREAM_CODEC, buffer -> {
-			buffer.writeVarInt(packet.getId());
-			buffer.writeBlockPos(getClientBlockPos(player, packet.getPos()));
-			buffer.writeByte(packet.getProgress());
-		});
+		return new ClientboundBlockDestructionPacket(packet.getId(), getClientBlockPos(player, packet.getPos()), packet.getProgress());
 	}
 
 	private static ClientboundSectionBlocksUpdatePacket transformPacket(ClientboundSectionBlocksUpdatePacket packet, ServerPlayer player) {
-		return newBuffer(ClientboundSectionBlocksUpdatePacket.STREAM_CODEC, buffer -> {
-			//Translate the SectionPos relative to the player
-			SectionPos originalSectionPos = packet.sectionPos;
-			ChunkPos playerChunk = getClientChunkPos(player, originalSectionPos.chunk());
-			SectionPos newPos = SectionPos.of(playerChunk, originalSectionPos.y());
+		//Translate the SectionPos relative to the player
+		SectionPos originalSectionPos = packet.sectionPos;
+		ChunkPos playerChunk = getClientChunkPos(player, originalSectionPos.chunk());
+		SectionPos newPos = SectionPos.of(playerChunk, originalSectionPos.y());
 
+		return newBuffer(ClientboundSectionBlocksUpdatePacket.STREAM_CODEC, buffer -> {
 			buffer.writeLong(newPos.asLong());
 			buffer.writeVarInt(packet.positions.length);
 
@@ -561,17 +328,6 @@ public class PacketTransformer {
 			}
 		});
 	}
-
-	private static ClientboundAddExperienceOrbPacket transformPacket(ClientboundAddExperienceOrbPacket packet, ServerPlayer player) {
-		return newBuffer(ClientboundAddExperienceOrbPacket.STREAM_CODEC, buffer -> {
-			buffer.writeVarInt(packet.getId());
-			buffer.writeDouble(getClientX(player, packet.getX()));
-			buffer.writeDouble(packet.getY());
-			buffer.writeDouble(getClientZ(player, packet.getZ()));
-			buffer.writeShort(packet.getValue());
-		});
-	}
-
 
 	private static ClientboundPlayerLookAtPacket transformPacket(ClientboundPlayerLookAtPacket packet, ServerPlayer player) {
 		return newBuffer(ClientboundPlayerLookAtPacket.STREAM_CODEC, buffer -> {
@@ -588,127 +344,94 @@ public class PacketTransformer {
 	}
 
 	private static ClientboundLevelEventPacket transformPacket(ClientboundLevelEventPacket packet, ServerPlayer player) {
-		return newBuffer(ClientboundLevelEventPacket.STREAM_CODEC, buffer -> {
-			buffer.writeInt(packet.getType());
-			buffer.writeBlockPos(getClientBlockPos(player, packet.getPos()));
-			buffer.writeInt(packet.getData());
-			buffer.writeBoolean(packet.isGlobalEvent());
-		});
+		return new ClientboundLevelEventPacket(packet.getType(), getClientBlockPos(player, packet.getPos()), packet.getData(), packet.isGlobalEvent());
 	}
 
-
-
 	private static ClientboundPlayerPositionPacket transformPacket(ClientboundPlayerPositionPacket packet, ServerPlayer player) {
-		return newBuffer(ClientboundPlayerPositionPacket.STREAM_CODEC, buffer -> {
-			if(packet.getRelativeArguments().contains(RelativeMovement.X)) buffer.writeDouble(packet.getX());
-			else buffer.writeDouble(getClientX(player, packet.getX()));
+		PositionMoveRotation change = packet.change();
+		Set<Relative> relatives = packet.relatives();
 
-			buffer.writeDouble(packet.getY());
+		double x = relatives.contains(Relative.X) ? change.position().x : getClientX(player, change.position().x);
+		double z = relatives.contains(Relative.Z) ? change.position().z : getClientZ(player, change.position().z);
 
-			if(packet.getRelativeArguments().contains(RelativeMovement.Z)) buffer.writeDouble(packet.getZ());
-			else buffer.writeDouble(getClientZ(player, packet.getZ()));
-
-			buffer.writeFloat(packet.getYRot());
-			buffer.writeFloat(packet.getXRot());
-			buffer.writeByte(RelativeMovement.pack(packet.getRelativeArguments()));
-			buffer.writeVarInt(packet.getId());
-		});
+		PositionMoveRotation newChange = new PositionMoveRotation(new Vec3(x, change.position().y, z), change.deltaMovement(), change.yRot(), change.xRot());
+		return new ClientboundPlayerPositionPacket(packet.id(), newChange, relatives);
 	}
 
 	private static ClientboundBlockEntityDataPacket transformPacket(ClientboundBlockEntityDataPacket packet, ServerPlayer player) {
 		return newBuffer(ClientboundBlockEntityDataPacket.STREAM_CODEC, buffer -> {
 			buffer.writeBlockPos(getClientBlockPos(player, packet.getPos()));
-			ByteBufCodecs.registry(Registries.BLOCK_ENTITY_TYPE).encode(buffer, packet.getType());
-			ByteBufCodecs.TRUSTED_COMPOUND_TAG.encode(buffer, packet.getTag());
+			ByteBufCodecs.registry(net.minecraft.core.registries.Registries.BLOCK_ENTITY_TYPE).encode(buffer, packet.getType());
+			buffer.writeNbt(packet.getTag());
 		});
 	}
 
 	private static ClientboundSetEntityDataPacket transformPacket(ClientboundSetEntityDataPacket packet, ServerPlayer player) {
-		return newBuffer(ClientboundSetEntityDataPacket.STREAM_CODEC, buffer -> {
-			buffer.writeVarInt(packet.id());
+		List<SynchedEntityData.DataValue<?>> repackedItems = new ArrayList<>();
 
-			List<SynchedEntityData.DataValue<?>> repackedItems = new ArrayList<>();
-
-			for (SynchedEntityData.DataValue<?> dataValue : packet.packedItems()) {
-				if(dataValue.serializer().equals(EntityDataSerializers.BLOCK_POS)) {
-					BlockPos newBlockPos = getClientBlockPos(player, (BlockPos) dataValue.value());
-					SynchedEntityData.DataValue<BlockPos> newValue = new SynchedEntityData.DataValue<>(dataValue.id(), EntityDataSerializers.BLOCK_POS, newBlockPos);
-					repackedItems.add(newValue);
-				}
-				else if(dataValue.serializer().equals(EntityDataSerializers.OPTIONAL_BLOCK_POS)) {
-					Optional<BlockPos> value = (Optional<BlockPos>) dataValue.value();
-					Optional<BlockPos> newBlockPos = Optional.empty();
-					if(value.isPresent()) newBlockPos = Optional.of(getClientBlockPos(player, value.get()));
-
-					SynchedEntityData.DataValue<Optional<BlockPos>> newValue = new SynchedEntityData.DataValue<>(dataValue.id(), EntityDataSerializers.OPTIONAL_BLOCK_POS, newBlockPos);
-					repackedItems.add(newValue);
-				}
-				else if(dataValue.serializer().equals(EntityDataSerializers.OPTIONAL_GLOBAL_POS)) {
-					Optional<GlobalPos> value = (Optional<GlobalPos>) dataValue.value();
-					Optional<GlobalPos> newGlobalPos = Optional.empty();
-					if(value.isPresent()) newGlobalPos = Optional.of(new GlobalPos(value.get().dimension(), getClientBlockPos(player, value.get().pos())));
-
-					SynchedEntityData.DataValue<Optional<GlobalPos>> newValue = new SynchedEntityData.DataValue<>(dataValue.id(), EntityDataSerializers.OPTIONAL_GLOBAL_POS, newGlobalPos);
-					repackedItems.add(newValue);
-				}
-				else if(dataValue.serializer().equals(EntityDataSerializers.VECTOR3)) {
-					Vector3f value = (Vector3f) dataValue.value();
-					Vector3f newVector3f = new Vector3f((float) getClientX(player, value.x), value.y, (float) getClientZ(player, value.z));
-
-					SynchedEntityData.DataValue<Vector3f> newValue = new SynchedEntityData.DataValue<>(dataValue.id(), EntityDataSerializers.VECTOR3, newVector3f);
-					repackedItems.add(newValue);
-				}
-				else {
-					repackedItems.add(dataValue);
-				}
+		for (SynchedEntityData.DataValue<?> dataValue : packet.packedItems()) {
+			if(dataValue.serializer().equals(EntityDataSerializers.BLOCK_POS)) {
+				BlockPos newBlockPos = getClientBlockPos(player, (BlockPos) dataValue.value());
+				SynchedEntityData.DataValue<BlockPos> newValue = new SynchedEntityData.DataValue<>(dataValue.id(), EntityDataSerializers.BLOCK_POS, newBlockPos);
+				repackedItems.add(newValue);
 			}
+			else if(dataValue.serializer().equals(EntityDataSerializers.OPTIONAL_BLOCK_POS)) {
+				Optional<BlockPos> value = (Optional<BlockPos>) dataValue.value();
+				Optional<BlockPos> newBlockPos = Optional.empty();
+				if(value.isPresent()) newBlockPos = Optional.of(getClientBlockPos(player, value.get()));
 
-			for (SynchedEntityData.DataValue<?> dataValue : repackedItems) {
-				dataValue.write(buffer);
+				SynchedEntityData.DataValue<Optional<BlockPos>> newValue = new SynchedEntityData.DataValue<>(dataValue.id(), EntityDataSerializers.OPTIONAL_BLOCK_POS, newBlockPos);
+				repackedItems.add(newValue);
 			}
+			else if(dataValue.serializer().equals(EntityDataSerializers.OPTIONAL_GLOBAL_POS)) {
+				Optional<GlobalPos> value = (Optional<GlobalPos>) dataValue.value();
+				Optional<GlobalPos> newGlobalPos = Optional.empty();
+				if(value.isPresent()) newGlobalPos = Optional.of(new GlobalPos(value.get().dimension(), getClientBlockPos(player, value.get().pos())));
 
-			buffer.writeByte(255);
-		});
+				SynchedEntityData.DataValue<Optional<GlobalPos>> newValue = new SynchedEntityData.DataValue<>(dataValue.id(), EntityDataSerializers.OPTIONAL_GLOBAL_POS, newGlobalPos);
+				repackedItems.add(newValue);
+			}
+			else if(dataValue.serializer().equals(EntityDataSerializers.VECTOR3)) {
+				Vector3fc value = (Vector3fc) dataValue.value();
+				Vector3f newVector3f = new Vector3f((float) getClientX(player, value.x()), value.y(), (float) getClientZ(player, value.z()));
+
+				SynchedEntityData.DataValue<Vector3fc> newValue = new SynchedEntityData.DataValue<>(dataValue.id(), EntityDataSerializers.VECTOR3, newVector3f);
+				repackedItems.add(newValue);
+			}
+			else {
+				repackedItems.add(dataValue);
+			}
+		}
+
+		return new ClientboundSetEntityDataPacket(packet.id(), repackedItems);
 	}
 
 	private static ClientboundAddEntityPacket transformPacket(ClientboundAddEntityPacket packet, ServerPlayer player) {
-		return newBuffer(ClientboundAddEntityPacket.STREAM_CODEC, buffer -> {
-			buffer.writeVarInt(packet.getId());
-			buffer.writeUUID(packet.getUUID());
-			ByteBufCodecs.registry(Registries.ENTITY_TYPE).encode(buffer, packet.getType());
-			buffer.writeDouble(getClientX(player, packet.getX()));
-			buffer.writeDouble(packet.getY());
-			buffer.writeDouble(getClientZ(player, packet.getZ()));
-			buffer.writeByte((int) ((packet.getXRot() * 256.0) / 360));
-			buffer.writeByte((int) ((packet.getYRot() * 256.0) / 360));
-			buffer.writeByte((int) ((packet.getYHeadRot() * 256.0) / 360));
-			buffer.writeVarInt(packet.getData());
-			buffer.writeShort((int) packet.getXa() / 8000);
-			buffer.writeShort((int) packet.getYa() / 8000);
-			buffer.writeShort((int) packet.getZa() / 8000);
-		});
+		return new ClientboundAddEntityPacket(
+			packet.getId(),
+			packet.getUUID(),
+			getClientX(player, packet.getX()),
+			packet.getY(),
+			getClientZ(player, packet.getZ()),
+			packet.getXRot(),
+			packet.getYRot(),
+			packet.getType(),
+			packet.getData(),
+			packet.getMovement(),
+			packet.getYHeadRot()
+		);
 	}
 
 	private static ClientboundMoveVehiclePacket transformPacket(ClientboundMoveVehiclePacket packet, ServerPlayer player) {
-		return newBuffer(ClientboundMoveVehiclePacket.STREAM_CODEC, buffer -> {
-			buffer.writeDouble(getClientX(player, packet.getX()));
-			buffer.writeDouble(packet.getY());
-			buffer.writeDouble(getClientZ(player, packet.getZ()));
-			buffer.writeFloat(packet.getYRot());
-			buffer.writeFloat(packet.getXRot());
-		});
+		PositionAndRotation movingTo = packet.movingTo();
+		return new ClientboundMoveVehiclePacket(PositionAndRotation.of(getClientVec3(player, movingTo.position()), movingTo.yRot(), movingTo.xRot()));
 	}
 
 	private static ClientboundTeleportEntityPacket transformPacket(ClientboundTeleportEntityPacket packet, ServerPlayer player) {
-		return newBuffer(ClientboundTeleportEntityPacket.STREAM_CODEC, buffer -> {
-			buffer.writeVarInt(packet.getId());
-			buffer.writeDouble(getClientX(player, packet.getX()));
-			buffer.writeDouble(packet.getY());
-			buffer.writeDouble(getClientZ(player, packet.getZ()));
-			buffer.writeByte(packet.getyRot());
-			buffer.writeByte(packet.getxRot());
-			buffer.writeBoolean(packet.isOnGround());
-		});
+		PositionMoveRotation change = packet.change();
+		Vec3 position = getClientVec3(player, change.position());
+		PositionMoveRotation newChange = new PositionMoveRotation(position, change.deltaMovement(), change.yRot(), change.xRot());
+		return new ClientboundTeleportEntityPacket(packet.id(), newChange, packet.relatives(), packet.onGround());
 	}
 
 	private static ClientboundBundlePacket transformPacket(ClientboundBundlePacket packet, ServerPlayer player) {
@@ -718,81 +441,5 @@ public class PacketTransformer {
 		});
 
 		return new ClientboundBundlePacket(outputPackets);
-	}
-
-	private static ClientboundCustomPayloadPacket transformPacket(ClientboundCustomPayloadPacket packet, ServerPlayer player) {
-		RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(PacketByteBufs.create(), player.getServer().registryAccess());
-
-		CustomPacketPayload outputPayload = packet.payload();
-
-		if(packet.payload() instanceof NeighborUpdatesDebugPayload payload) {
-			outputPayload = new NeighborUpdatesDebugPayload(payload.time(), getClientBlockPos(player, payload.pos()));
-		}
-		else if(packet.payload() instanceof PathfindingDebugPayload payload) {
-			outputPayload = pathfindingDebugPayload(payload, player);
-		}
-
-		return new ClientboundCustomPayloadPacket(outputPayload);
-	}
-
-	private static PathfindingDebugPayload pathfindingDebugPayload(PathfindingDebugPayload payload, ServerPlayer player) {
-		Path inputPath = payload.path();
-
-		List<Node> outputNodes = new ArrayList<>();
-
-		//Wrap node positions
-		for(int i = 0; i < inputPath.getNodeCount(); i++) {
-			Node inputNode = inputPath.getNode(i);
-			outputNodes.add(wrapNode(player, inputNode));
-		}
-
-		Path outputPath = new Path(outputNodes, getClientBlockPos(player, inputPath.getTarget()), inputPath.canReach());
-
-		//Wrap debugData
-		if(inputPath.debugData() != null) {
-			Node[] inputOpenNodes = inputPath.debugData().openSet();
-			Node[] outputOpenNodes = new Node[inputOpenNodes.length];
-
-			for(int i = 0; i < inputOpenNodes.length; i++) {
-				outputOpenNodes[i] = wrapNode(player, inputOpenNodes[i]);
-			}
-
-			Node[] inputClosedNodes = inputPath.debugData().closedSet();
-			Node[] outputClosedNodes = new Node[inputClosedNodes.length];
-
-			for(int i = 0; i < inputClosedNodes.length; i++) {
-				outputClosedNodes[i] = wrapNode(player, inputClosedNodes[i]);
-			}
-
-
-			Set<Target> inputTargets = inputPath.debugData().targetNodes();
-			Set<Target> outputTargets = new HashSet<>();
-
-			 inputTargets.forEach(target -> {
-			 Target newTarget = new Target(wrapNode(player, target));
-			 newTarget.updateBest(target.bestHeuristic, target.getBestNode());
-			 newTarget.reached = target.isReached();
-			 outputTargets.add(newTarget);
-			 });
-
-			outputPath.setDebug(outputOpenNodes, outputClosedNodes, inputTargets);
-		}
-
-		return new PathfindingDebugPayload(payload.entityId(), outputPath, payload.maxNodeDistance());
-	}
-
-	private static Node wrapNode(ServerPlayer player, Node node) {
-
-		RegistryFriendlyByteBuf nodeBuffer = new RegistryFriendlyByteBuf(PacketByteBufs.create(), player.getServer().registryAccess());
-		nodeBuffer.writeInt(getClientX(player, node.x));
-		nodeBuffer.writeInt(node.y);
-		nodeBuffer.writeInt(getClientZ(player, node.z));
-		nodeBuffer.writeFloat(node.walkedDistance);
-		nodeBuffer.writeFloat(node.costMalus);
-		nodeBuffer.writeBoolean(node.closed);
-		nodeBuffer.writeEnum(node.type);
-		nodeBuffer.writeFloat(node.f);
-
-		return Node.createFromStream(nodeBuffer);
 	}
 }

@@ -11,16 +11,20 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.serialization.Lifecycle;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.world.level.LevelSettings;
-import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.storage.PrimaryLevelData;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(CreateWorldScreen.class)
 public class CreateWorldScreenMixin implements WorldWrappingSettingsAccessor {
-	@WrapOperation(method = "createNewWorld", at = @At(value = "NEW", target = "Lnet/minecraft/world/level/storage/PrimaryLevelData;"))
-	public PrimaryLevelData createNewWorld(LevelSettings settings, WorldOptions worldOptions, PrimaryLevelData.SpecialWorldProperty specialWorldProperty, Lifecycle worldGenSettingsLifecycle, Operation<PrimaryLevelData> original) {
-		PrimaryLevelData newData = original.call(settings, worldOptions, specialWorldProperty, worldGenSettingsLifecycle);
+	/**
+	 * 26.3 builds the fresh world's level data inside {@code onCreate} instead of
+	 * {@code createNewWorld}, and {@code PrimaryLevelData} now takes
+	 * {@code (LevelSettings, SpecialWorldProperty, Lifecycle)}.
+	 */
+	@WrapOperation(method = "onCreate", at = @At(value = "NEW", target = "Lnet/minecraft/world/level/storage/PrimaryLevelData;"))
+	public PrimaryLevelData createNewWorld(LevelSettings levelSettings, PrimaryLevelData.SpecialWorldProperty specialWorldProperty, Lifecycle worldGenSettingsLifecycle, Operation<PrimaryLevelData> original) {
+		PrimaryLevelData newData = original.call(levelSettings, specialWorldProperty, worldGenSettingsLifecycle);
 		((WorldWrappingSettingsAccessor) (Object) newData).setWorldWrappingSettings(this.settings);
 
 		return newData;

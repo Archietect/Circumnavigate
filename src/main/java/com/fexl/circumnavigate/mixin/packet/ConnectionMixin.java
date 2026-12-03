@@ -4,9 +4,9 @@ import com.fexl.circumnavigate.processing.PacketTransformer;
 import com.fexl.circumnavigate.storage.TransformerRequests;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import io.netty.channel.ChannelFutureListener;
 import net.minecraft.network.Connection;
 import net.minecraft.network.PacketListener;
-import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerCommonPacketListenerImpl;
@@ -40,8 +40,8 @@ public abstract class ConnectionMixin {
     /**
      * Processes outgoing packets to a client.
      */
-    @WrapMethod(method = "send(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketSendListener;Z)V")
-    public void packetSend(Packet<?> packet, @Nullable PacketSendListener listener, boolean flush, Operation<Void> original) {
+    @WrapMethod(method = "send(Lnet/minecraft/network/protocol/Packet;Lio/netty/channel/ChannelFutureListener;Z)V")
+    public void packetSend(Packet<?> packet, @Nullable ChannelFutureListener listener, boolean flush, Operation<Void> original) {
         ServerPlayer player = getPlayerByConnection(thiz);
         if(player == null) {
             original.call(packet, listener, flush);

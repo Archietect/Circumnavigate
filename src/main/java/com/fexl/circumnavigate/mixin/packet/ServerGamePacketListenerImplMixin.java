@@ -29,92 +29,65 @@ public abstract class ServerGamePacketListenerImplMixin {
 
 	@WrapOperation(method = "handleUseItemOn", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/Vec3;subtract(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;", ordinal = 0), require = 1)
 	private Vec3 unwrapVec(Vec3 instance, Vec3 vec, Operation<Vec3> original) {
-		DimensionTransformer transformer = player.serverLevel().getTransformer();
+		DimensionTransformer transformer = player.level().getTransformer();
 		return original.call(instance, transformer.Vector3D.unwrap(instance, vec));
 	}
 
 	@WrapOperation(method = "handlePlayerAction", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayerGameMode;handleBlockBreakAction(Lnet/minecraft/core/BlockPos;Lnet/minecraft/network/protocol/game/ServerboundPlayerActionPacket$Action;Lnet/minecraft/core/Direction;II)V"), require = 1)
 	private void wrapBlockPos(ServerPlayerGameMode instance, BlockPos pos, net.minecraft.network.protocol.game.ServerboundPlayerActionPacket.Action action, net.minecraft.core.Direction direction, int worldHeight, int sequence, Operation<Void> original) {
-		original.call(instance, player.serverLevel().getTransformer().Block.wrap(pos), action, direction, worldHeight, sequence);
+		original.call(instance, player.level().getTransformer().Block.wrap(pos), action, direction, worldHeight, sequence);
 	}
 
-	@WrapOperation(method = "handleUseItemOn", at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/game/ServerboundUseItemOnPacket;getHitResult()Lnet/minecraft/world/phys/BlockHitResult;"), require = 1)
+	@WrapOperation(method = "handleUseItemOn", at = @At(value = "INVOKE", target = "Lnet/minecraft/network/protocol/game/ServerboundUseItemOnPacket;hitResult()Lnet/minecraft/world/phys/BlockHitResult;"), require = 1)
 	private BlockHitResult wrapLocationAndBlockPos(ServerboundUseItemOnPacket instance, Operation<BlockHitResult> original) {
-		DimensionTransformer transformer = player.serverLevel().getTransformer();
+		DimensionTransformer transformer = player.level().getTransformer();
 		BlockHitResult blockHit = original.call(instance);
 
 		return new BlockHitResult(transformer.Vector3D.wrap(blockHit.getLocation()), blockHit.getDirection(), transformer.Block.wrap(blockHit.getBlockPos()), blockHit.isInside());
 	}
 
 	/**
-	 * Vanilla computes the wrapped X delta three times in handleMovePlayer:
+	 * 26.3 inlined the entity interaction lambda into {@code handleInteract}; wrap the packet hit
+	 * location where it is stored into the local before {@code interactOn} is called.
+	 */
+	@ModifyVariable(method = "handleInteract", at = @At("STORE"), ordinal = 0, require = 1)
+	private Vec3 wrapInteractLocation(Vec3 location) {
+		return player.level().getTransformer().Vector3D.wrap(location);
+	}
+
+	/**
+	 * Vanilla computes the wrapped X delta three times in {@code handlePlayerPositionChange}:
 	 * first-good, last-good, and post-move residual. Normalize each store to the shortest wrapped
 	 * delta so every later check in the method sees the same seam-aware X movement.
 	 */
-	@ModifyVariable(method = "handleMovePlayer", at = @At("STORE"), index = 17, require = 3, expect = 3)
+	@ModifyVariable(method = "handlePlayerPositionChange", at = @At("STORE"), index = 25, require = 3, expect = 3)
 	private double normalizePlayerMoveDeltaX(double deltaX) {
-		return normalizeWrappedDelta(deltaX, player.serverLevel().getTransformer().Coord.X.domainLength);
+		return normalizeWrappedDelta(deltaX, player.level().getTransformer().Coord.X.domainLength);
 	}
 
 	/**
 	 * Same as {@link #normalizePlayerMoveDeltaX(double)} for Z.
 	 */
-	@ModifyVariable(method = "handleMovePlayer", at = @At("STORE"), index = 21, require = 3, expect = 3)
+	@ModifyVariable(method = "handlePlayerPositionChange", at = @At("STORE"), index = 29, require = 3, expect = 3)
 	private double normalizePlayerMoveDeltaZ(double deltaZ) {
-		return normalizeWrappedDelta(deltaZ, player.serverLevel().getTransformer().Coord.Z.domainLength);
+		return normalizeWrappedDelta(deltaZ, player.level().getTransformer().Coord.Z.domainLength);
 	}
 
 	/**
 	 * Vehicle movement has the same wrapped-delta problem for the root vehicle. Normalize each X store
 	 * so both the fast-move and moved-wrongly checks see the shortest seam-crossing delta.
 	 */
-	@ModifyVariable(method = "handleMoveVehicle", at = @At("STORE"), index = 18, require = 3, expect = 3)
+	@ModifyVariable(method = "handleMoveVehicle", at = @At("STORE"), index = 20, require = 3, expect = 3)
 	private double normalizeVehicleMoveDeltaX(double deltaX) {
-		return normalizeWrappedDelta(deltaX, player.serverLevel().getTransformer().Coord.X.domainLength);
+		return normalizeWrappedDelta(deltaX, player.level().getTransformer().Coord.X.domainLength);
 	}
 
 	/**
 	 * Same as {@link #normalizeVehicleMoveDeltaX(double)} for Z.
 	 */
-	@ModifyVariable(method = "handleMoveVehicle", at = @At("STORE"), index = 22, require = 3, expect = 3)
+	@ModifyVariable(method = "handleMoveVehicle", at = @At("STORE"), index = 24, require = 3, expect = 3)
 	private double normalizeVehicleMoveDeltaZ(double deltaZ) {
-		return normalizeWrappedDelta(deltaZ, player.serverLevel().getTransformer().Coord.Z.domainLength);
-	}
-
-	/**
-	 * Vanilla derives travel statistics from the difference between the player's current and previous
-	 * positions after movement has already been wrapped. At a seam that difference is nearly one
-	 * full world width, which incorrectly charges sprint exhaustion and inflates travel statistics.
-	 */
-	@WrapOperation(
-		method = "handleMovePlayer",
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;checkMovementStatistics(DDD)V"),
-		require = 1
-	)
-	private void normalizePlayerMovementStatistics(ServerPlayer instance, double deltaX, double deltaY, double deltaZ, Operation<Void> original) {
-		DimensionTransformer transformer = instance.serverLevel().getTransformer();
-		original.call(
-			instance,
-			normalizeWrappedDelta(deltaX, transformer.Coord.X.domainLength),
-			deltaY,
-			normalizeWrappedDelta(deltaZ, transformer.Coord.Z.domainLength)
-		);
-	}
-
-	/** Vehicle travel contributes to the same player statistics and needs the same seam correction. */
-	@WrapOperation(
-		method = "handleMoveVehicle",
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;checkMovementStatistics(DDD)V"),
-		require = 1
-	)
-	private void normalizeVehicleMovementStatistics(ServerPlayer instance, double deltaX, double deltaY, double deltaZ, Operation<Void> original) {
-		DimensionTransformer transformer = instance.serverLevel().getTransformer();
-		original.call(
-			instance,
-			normalizeWrappedDelta(deltaX, transformer.Coord.X.domainLength),
-			deltaY,
-			normalizeWrappedDelta(deltaZ, transformer.Coord.Z.domainLength)
-		);
+		return normalizeWrappedDelta(deltaZ, player.level().getTransformer().Coord.Z.domainLength);
 	}
 
 	/**

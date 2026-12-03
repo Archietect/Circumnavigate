@@ -60,7 +60,7 @@ public abstract class EntityMixin {
 	 * @reason wrapping
 	 */
 	@Overwrite
-	public void absMoveTo(double x, double y, double z) {
+	public void absSnapTo(double x, double y, double z) {
 		DimensionTransformer transformer = level.getTransformer();
 
 		double d = Mth.clamp(x, -3.0E7, 3.0E7);

@@ -21,7 +21,7 @@ public class PoiManager$DistanceTracker extends SectionTrackerMixin {
 	@Inject(method = "<init>", at = @At("TAIL"))
 	public void init(PoiManager poiManager, CallbackInfo ci) {
 		//This is only initialized in ChunkMap with a ServerLevel, which is why we can assume it is a ServerLevel
-		DimensionTransformer transformer = ((ServerLevel)((SectionStorage<PoiSection>) poiManager).levelHeightAccessor).getTransformer();
+		DimensionTransformer transformer = ((ServerLevel)((SectionStorage<?, ?>) poiManager).levelHeightAccessor).getTransformer();
 		((TransformerAccessor) this).setTransformer(transformer);
 	}
 }

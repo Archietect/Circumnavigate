@@ -4,10 +4,15 @@
 
 package com.fexl.circumnavigate.mixin.client.debug;
 
-import static com.fexl.circumnavigate.client.storage.DebugVariables.*;
-import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.debug.*;
+import com.fexl.circumnavigate.Circumnavigate;
+import com.fexl.circumnavigate.client.storage.DebugVariables;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.debug.ChunkDebugRenderer;
+import net.minecraft.client.renderer.debug.DebugRenderer;
+import net.minecraft.client.renderer.debug.LightDebugRenderer;
+import net.minecraft.client.renderer.debug.NeighborsUpdateRenderer;
+import net.minecraft.client.renderer.debug.PathfindingRenderer;
+import net.minecraft.client.renderer.debug.StructureRenderer;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -15,21 +20,40 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.List;
+
+/**
+ * Port of upstream's {@code DebugRendererMixin}.
+ * <p>
+ * Upstream called the extra renderers from {@code DebugRenderer.render}. 26.3 replaced that method with a renderer
+ * list rebuilt by {@link DebugRenderer#refreshRendererList()}, so the same toggles are applied by appending the
+ * matching renderers after the vanilla list has been rebuilt.
+ */
 @Mixin(DebugRenderer.class)
 public class DebugRendererMixin {
-	@Shadow @Final public DebugRenderer.SimpleDebugRenderer neighborsUpdateRenderer;
-	@Shadow @Final public StructureRenderer structureRenderer;
-	@Shadow @Final public PathfindingRenderer pathfindingRenderer;
-	@Shadow @Final public DebugRenderer.SimpleDebugRenderer lightDebugRenderer;
-	@Shadow @Final public DebugRenderer.SimpleDebugRenderer chunkRenderer;
+	@Shadow @Final private List<DebugRenderer.SimpleDebugRenderer> renderers;
 
-	@Inject(method = "render", at = @At("HEAD"))
-	public void render(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, double camX, double camY, double camZ, CallbackInfo ci) {
-		if(renderNeighborUpdates) neighborsUpdateRenderer.render(poseStack, bufferSource, camX, camY, camZ);
-		if(renderStructurePieces) structureRenderer.render(poseStack, bufferSource, camX, camY, camZ);
-		if(renderPathfinding) pathfindingRenderer.render(poseStack, bufferSource, camX, camY, camZ);
-		if(renderLightDebug) lightDebugRenderer.render(poseStack, bufferSource, camX, camY, camZ);
-		if(renderChunkInfo) chunkRenderer.render(poseStack, bufferSource, camX, camY, camZ);
+	@Inject(method = "refreshRendererList", at = @At("TAIL"))
+	private void circumnavigate$refreshRendererList(CallbackInfo ci) {
+		if (!Circumnavigate.DEV_MODE) {
+			return;
+		}
+
+		Minecraft minecraft = Minecraft.getInstance();
+		if (DebugVariables.renderNeighborUpdates) {
+			this.renderers.add(new NeighborsUpdateRenderer());
+		}
+		if (DebugVariables.renderStructurePieces) {
+			this.renderers.add(new StructureRenderer());
+		}
+		if (DebugVariables.renderPathfinding) {
+			this.renderers.add(new PathfindingRenderer());
+		}
+		if (DebugVariables.renderLightDebug && minecraft != null) {
+			this.renderers.add(new LightDebugRenderer(minecraft, true, true));
+		}
+		if (DebugVariables.renderChunkInfo && minecraft != null) {
+			this.renderers.add(new ChunkDebugRenderer(minecraft));
+		}
 	}
-
 }

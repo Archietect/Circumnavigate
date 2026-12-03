@@ -15,8 +15,8 @@ import com.fexl.circumnavigate.options.DimensionWrappingSettings;
 import com.fexl.circumnavigate.options.WorldWrappingPresets;
 import com.fexl.circumnavigate.options.WorldWrappingSettings;
 import com.fexl.circumnavigate.options.WrappingOptions;
-import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.*;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Checkbox;
@@ -27,9 +27,13 @@ import net.minecraft.client.gui.layouts.LayoutSettings;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
+import net.minecraft.client.input.InputWithModifiers;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.level.Level;
 import org.apache.commons.lang3.StringUtils;
 
@@ -52,6 +56,30 @@ public class WorldWrappingSettingsScreen extends Screen {
 	private static final int COLUMN_SPACING = 10;
 	private static final int ROW_SPACING = 10;
 	private static final int CHECKBOX_IDEAL_WIDTH = 17;
+
+	/** Info text color used by the render distance readouts. */
+	private static final int INFO_COLOR = 2130771712;
+
+	private static Component infoText(String text) {
+		return Component.literal(text).withColor(INFO_COLOR);
+	}
+
+	/** A no-op input used when toggling widgets programmatically. */
+	private static final InputWithModifiers NO_INPUT = new InputWithModifiers() {
+		@Override
+		public int input() {
+			return 0;
+		}
+
+		@Override
+		public int modifiers() {
+			return 0;
+		}
+	};
+
+	private static void toggle(Checkbox checkbox) {
+		checkbox.onPress(NO_INPUT);
+	}
 
 	protected CycleButton<WorldWrappingPresets.WorldWrappingPreset> presets;
 
@@ -98,17 +126,14 @@ public class WorldWrappingSettingsScreen extends Screen {
 	 * Adds a bottom divider and darkens behind info text.
 	 */
 	@Override
-	protected void renderMenuBackground(GuiGraphics guiGraphics) {
-		super.renderMenuBackground(guiGraphics);
+	protected void extractMenuBackground(GuiGraphicsExtractor graphics) {
+		super.extractMenuBackground(graphics);
 
 		GridLayout grid = mainRow.getGrid();
-		//guiGraphics.fill(RenderType.gui(), 10, 10, this.width, this.height, ((alpha << 24) | (red << 16) | (green << 8) | blue)-Integer.MIN_VALUE);
-		RenderSystem.enableBlend();
-		guiGraphics.fill(grid.getX()+grid.getWidth()/2+10, grid.getY()+20, grid.getX()+grid.getWidth(), grid.getY()+grid.getHeight(), 2130969605);
-		guiGraphics.blit(
-			Screen.FOOTER_SEPARATOR, 0, this.height-(this.height-bottomButtons.getGrid().getY()+9), 0.0F, 0.0F, this.width, 2, 32, 2
+		graphics.fill(grid.getX()+grid.getWidth()/2+10, grid.getY()+20, grid.getX()+grid.getWidth(), grid.getY()+grid.getHeight(), 2130969605);
+		graphics.blit(
+			RenderPipelines.GUI_TEXTURED, Screen.FOOTER_SEPARATOR, 0, this.height-(this.height-bottomButtons.getGrid().getY()+9), 0.0F, 0.0F, this.width, 2, 32, 2
 		);
-		RenderSystem.disableBlend();
 	}
 
 	/**
@@ -154,19 +179,19 @@ public class WorldWrappingSettingsScreen extends Screen {
 		WorldWrappingPresets.WorldWrappingPreset settings = getSettings(true);
 
 		if(settings == null) {
-			this.maxOverworldViewDist.setMessage(Component.literal("-"));
-			this.maxNetherViewDist.setMessage(Component.literal("-"));
+			this.maxOverworldViewDist.setMessage(infoText("-"));
+			this.maxNetherViewDist.setMessage(infoText("-"));
 			return;
 		}
 
 		Integer maxOverworldViewDistance = settings.getMaxOverworldViewDistance();
 		Integer maxNetherViewDistance = settings.getMaxNetherViewDistance(this.netherScale.getValue());
 
-		if(maxOverworldViewDistance < 0) this.maxOverworldViewDist.setMessage(Component.literal("-"));
-		else this.maxOverworldViewDist.setMessage(Component.literal(maxOverworldViewDistance.toString()));
+		if(maxOverworldViewDistance < 0) this.maxOverworldViewDist.setMessage(infoText("-"));
+		else this.maxOverworldViewDist.setMessage(infoText(maxOverworldViewDistance.toString()));
 
-		if(maxNetherViewDistance < 0) this.maxNetherViewDist.setMessage(Component.literal("-"));
-		else this.maxNetherViewDist.setMessage(Component.literal(maxNetherViewDistance.toString()));
+		if(maxNetherViewDistance < 0) this.maxNetherViewDist.setMessage(infoText("-"));
+		else this.maxNetherViewDist.setMessage(infoText(maxNetherViewDistance.toString()));
 	}
 
 	private void initConst() {
@@ -176,7 +201,7 @@ public class WorldWrappingSettingsScreen extends Screen {
 		this.zWidth.setResponder((string) -> this.guiUpdate());
 		this.xOffset = getNumericEditBox(-CoordinateConstants.DISABLING_CHUNK_POS, CoordinateConstants.DISABLING_CHUNK_POS);
 		this.zOffset = getNumericEditBox(-CoordinateConstants.DISABLING_CHUNK_POS, CoordinateConstants.DISABLING_CHUNK_POS);
-		this.shiftAxis = CycleButton.<DimensionWrappingSettings.Axis>builder(i -> Component.literal(String.valueOf(i)))
+		this.shiftAxis = CycleButton.<DimensionWrappingSettings.Axis>builder(i -> Component.literal(String.valueOf(i)), DimensionWrappingSettings.Axis.X)
 			.withValues(DimensionWrappingSettings.Axis.values())
 			.displayOnlyValue()
 			.create(0, 0, WIDTH_BUTTON_LENGTH, WIDTH_BUTTON_HEIGHT, Component.empty()
@@ -185,10 +210,10 @@ public class WorldWrappingSettingsScreen extends Screen {
 		this.doneButton = Button.builder(CommonComponents.GUI_DONE, button -> {
 			this.wrappingSettingsButton.setValue(true);
 			((WorldWrappingSettingsAccessor) (Object) createWorldScreen).setWorldWrappingSettings(getWrappingSettings());
-			this.minecraft.setScreen(createWorldScreen);
+			this.minecraft.setScreenAndShow(createWorldScreen);
 
 		}).build();
-		this.presets = CycleButton.builder(WorldWrappingPresets.WorldWrappingPreset::getName)
+		this.presets = CycleButton.builder(WorldWrappingPresets.WorldWrappingPreset::getName, WorldWrappingPresets.getPresets().get(0))
 			.withValues(WorldWrappingPresets.getPresets())
 			.create(0, 0, 170, 20, Component.literal("Preset"), (button, preset) -> this.initPreset(preset));
 		this.useWrappedWorldGen = CycleButton.onOffBuilder(true)
@@ -285,9 +310,9 @@ public class WorldWrappingSettingsScreen extends Screen {
 				this.clearWidgets();
 				this.initElements(getSimpleSettings());
 				//Set settings for simple mode
-				if(!this.wrapX.selected()) wrapX.onPress();
-				if(!this.wrapZ.selected()) wrapZ.onPress();
-				if(this.shifting.selected()) shifting.onPress();
+				if(!this.wrapX.selected()) toggle(wrapX);
+				if(!this.wrapZ.selected()) toggle(wrapZ);
+				if(this.shifting.selected()) toggle(shifting);
 				this.xOffset.setValue("");
 				this.zOffset.setValue("");
 
@@ -305,7 +330,7 @@ public class WorldWrappingSettingsScreen extends Screen {
 		StringWidget xWidthInfo = xWidthRow.addChild(getLiteralString("X Width"), centered());
 		StringWidget xOffsetInfo = xWidthRow.addChild(getLiteralString("X Offset"), centered());
 		wrapX = getDisablingCheckbox((checkbox, bl) -> {
-			if(!bl && (!wrapZ.selected())) wrapZ.onPress();
+			if(!bl && (!wrapZ.selected())) toggle(wrapZ);
 		}, xWidthInfo, xOffsetInfo, xWidth, xOffset);
 		addToGrid(xWidthRow, wrapX, xWidth, xOffset);
 
@@ -315,7 +340,7 @@ public class WorldWrappingSettingsScreen extends Screen {
 		StringWidget zWidthInfo = zWidthRow.addChild(getLiteralString("Z Width"), centered());
 		StringWidget zOffsetInfo = zWidthRow.addChild(getLiteralString("Z Offset"), centered());
 		wrapZ = getDisablingCheckbox((checkbox, bl) -> {
-			if(!bl && (!wrapX.selected())) wrapX.onPress();
+			if(!bl && (!wrapX.selected())) toggle(wrapX);
 		}, zWidthInfo, zOffsetInfo, zWidth, zOffset);
 		addToGrid(zWidthRow, wrapZ, zWidth, zOffset);
 
@@ -360,16 +385,14 @@ public class WorldWrappingSettingsScreen extends Screen {
 		overworldVDInfo.setTooltip(Tooltip.create(Component.literal("The max Overworld View/Render Distance these settings can provide")));
 		infoRow.addChild(overworldVDInfo, centered().alignHorizontallyLeft());
 
-		maxOverworldViewDist = new StringWidget(50, 9, Component.literal("-"), this.font);
-		maxOverworldViewDist.setColor(2130771712);
+		maxOverworldViewDist = new StringWidget(50, 9, infoText("-"), this.font);
 		infoRow.addChild(maxOverworldViewDist, centered().alignHorizontallyRight());
 
 		StringWidget netherVDInfo = new StringWidget(Component.literal("Nether RenderDist:"), this.font);
 		netherVDInfo.setTooltip(Tooltip.create(Component.literal("The max Nether View/Render Distance these settings can provide")));
 		infoRow.addChild(netherVDInfo, centered().alignHorizontallyLeft());
 
-		maxNetherViewDist = new StringWidget(50, 9, Component.literal("-"), this.font);
-		maxNetherViewDist.setColor(2130771712);
+		maxNetherViewDist = new StringWidget(50, 9, infoText("-"), this.font);
 		infoRow.addChild(maxNetherViewDist, centered().alignHorizontallyRight());
 
 
@@ -389,7 +412,7 @@ public class WorldWrappingSettingsScreen extends Screen {
 
 		bottomButtons.addChild(Button.builder(CommonComponents.GUI_CANCEL, button -> {
 			this.wrappingSettingsButton.setValue(false);
-			this.minecraft.setScreen(createWorldScreen);
+			this.minecraft.setScreenAndShow(createWorldScreen);
 		}).build());
 
 		return bottomButtons;
@@ -400,13 +423,13 @@ public class WorldWrappingSettingsScreen extends Screen {
 	 */
 	private void initPreset(WorldWrappingPresets.WorldWrappingPreset preset) {
 		//Turn on both axis
-		if(!(this.wrapX == null) && !this.wrapX.selected()) wrapX.onPress();
-		if(!(this.wrapZ == null) && !this.wrapZ.selected()) wrapZ.onPress();
+		if(!(this.wrapX == null) && !this.wrapX.selected()) toggle(wrapX);
+		if(!(this.wrapZ == null) && !this.wrapZ.selected()) toggle(wrapZ);
 
 		//
-		if(preset.xWidth() == CoordinateConstants.DISABLING_CHUNK_POS*2) {wrapX.onPress(); this.xWidth.setValue("");}
+		if(preset.xWidth() == CoordinateConstants.DISABLING_CHUNK_POS*2) {toggle(wrapX); this.xWidth.setValue("");}
 		else this.xWidth.setValue(String.valueOf(preset.xWidth()));
-		if(preset.zWidth() == CoordinateConstants.DISABLING_CHUNK_POS*2) {wrapZ.onPress(); this.zWidth.setValue("");}
+		if(preset.zWidth() == CoordinateConstants.DISABLING_CHUNK_POS*2) {toggle(wrapZ); this.zWidth.setValue("");}
 		else this.zWidth.setValue(String.valueOf(preset.zWidth()));
 
 		if(preset.xOffset() == 0) this.xOffset.setValue("");
@@ -414,7 +437,7 @@ public class WorldWrappingSettingsScreen extends Screen {
 		if(preset.zOffset() == 0) this.zOffset.setValue("");
 		else this.zOffset.setValue(String.valueOf(preset.zOffset()));
 
-		if(preset.shiftAmount() == 0) {this.shiftAmount.setValue(""); if(!(this.shifting == null) && !this.shifting.selected()) {this.shifting.onPress(); this.shifting.onPress();}}
+		if(preset.shiftAmount() == 0) {this.shiftAmount.setValue(""); if(!(this.shifting == null) && !this.shifting.selected()) {toggle(this.shifting); toggle(this.shifting);}}
 		else this.shiftAmount.setValue(String.valueOf(preset.shiftAmount()));
 
 		this.shiftAxis.setValue(preset.shiftAxis());
@@ -503,14 +526,18 @@ public class WorldWrappingSettingsScreen extends Screen {
 		}
 	}
 
+	private static boolean isValidNumber(String text) {
+		return text.isEmpty() || StringUtils.isNumeric(text);
+	}
+
 	/**
 	 * A restricted EditBox meant for numerals only.
 	 */
 	private EditBox getNumericEditBox(int min, int max) {
 		EditBox box = new EditBox(this.font, WIDTH_BUTTON_LENGTH, WIDTH_BUTTON_HEIGHT, Component.literal(""));
 
-		//Must be numeric or empty. Must be empty or not start with the numeral 0.
-		box.setFilter(i -> StringUtils.isNumeric(i) || i.isEmpty() || i.charAt(0) != '0');
+		//26.3 removed input filters, so flag invalid entries in red instead of refusing them.
+		box.addFormatter((text, cursorPos) -> FormattedCharSequence.forward(text, isValidNumber(text) ? Style.EMPTY : Style.EMPTY.withColor(ChatFormatting.RED)));
 		box.setMaxLength(6);
 		return box;
 	}

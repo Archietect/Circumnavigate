@@ -24,7 +24,7 @@ public abstract class GameEventDispatcherMixin {
 	/**
 	 * Wrap distance calculation for game events dependent on minimum distances.
 	 */
-	@ModifyArg(method = "method_45492", index = 4, at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/gameevent/GameEvent$ListenerInfo;<init>(Lnet/minecraft/core/Holder;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/level/gameevent/GameEvent$Context;Lnet/minecraft/world/level/gameevent/GameEventListener;Lnet/minecraft/world/phys/Vec3;)V"))
+	@ModifyArg(method = "lambda$post$0", index = 4, at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/gameevent/GameEvent$ListenerInfo;<init>(Lnet/minecraft/core/Holder;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/level/gameevent/GameEvent$Context;Lnet/minecraft/world/level/gameevent/GameEventListener;Lnet/minecraft/world/phys/Vec3;)V"))
 	public Vec3 modifyDist(Vec3 listener, @Local(argsOnly = true, ordinal = 0) Vec3 event) {
 		return level.getTransformer().Vector3D.unwrap(event, listener);
 	}

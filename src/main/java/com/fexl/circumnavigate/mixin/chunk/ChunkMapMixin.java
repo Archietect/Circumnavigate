@@ -7,7 +7,6 @@ import com.fexl.circumnavigate.core.DimensionTransformer;
 import com.fexl.circumnavigate.storage.TransformerRequests;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.*;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.At;
@@ -26,12 +25,12 @@ public abstract class ChunkMapMixin {
 	 */
 	@Inject(method = "isChunkTracked", at = @At("HEAD"), cancellable = true)
 	public void isChunkTracked(ServerPlayer player, int x, int z, CallbackInfoReturnable<Boolean> cir) {
-		DimensionTransformer transformer = player.serverLevel().getTransformer();
+		DimensionTransformer transformer = player.level().getTransformer();
 
 		//Stores the serverLevel for usage further down the call chain where it was not passed.
 		TransformerRequests.chunkMapTransformer = transformer;
 
-		cir.setReturnValue(player.getChunkTrackingView().contains(x, z) && !player.connection.chunkSender.isPending(ChunkPos.asLong(transformer.Chunk.X.unwrap(player.getClientChunk().x, x), transformer.Chunk.Z.unwrap(player.getClientChunk().z, z))));
+		cir.setReturnValue(player.getChunkTrackingView().contains(x, z) && !player.connection.chunkSender.isPending(ChunkPos.pack(transformer.Chunk.X.unwrap(player.getClientChunk().x(), x), transformer.Chunk.Z.unwrap(player.getClientChunk().z(), z))));
 	}
 
 	/**
@@ -49,16 +48,25 @@ public abstract class ChunkMapMixin {
 	 */
 	@Inject(method = "applyChunkTrackingView", at = @At("HEAD"))
 	public void captureLevel(ServerPlayer player, ChunkTrackingView chunkTrackingView, CallbackInfo ci) {
-		TransformerRequests.chunkMapTransformer = player.serverLevel().getTransformer();
+		TransformerRequests.chunkMapTransformer = player.level().getTransformer();
 	}
 
 	/**
 	 * Support wrapped distances as closest Euclidean distance.
 	 */
 	@Inject(method = "euclideanDistanceSquared", at = @At("HEAD"), cancellable = true)
-    private static void euclideanDistanceSquared(ChunkPos chunkPos, Entity entity, CallbackInfoReturnable<Double> cir) {
-		double d = SectionPos.sectionToBlockCoord(chunkPos.x, 8);
-		double e = SectionPos.sectionToBlockCoord(chunkPos.z, 8);
-		cir.setReturnValue(entity.level().getTransformer().Coord.sqrDistToBounds(entity.getX(), 0, entity.getZ(), d, 0, e));
+    private static void euclideanDistanceSquared(ChunkPos chunkPos, net.minecraft.world.phys.Vec3 pos, CallbackInfoReturnable<Double> cir) {
+		double d = SectionPos.sectionToBlockCoord(chunkPos.x(), 8);
+		double e = SectionPos.sectionToBlockCoord(chunkPos.z(), 8);
+
+		DimensionTransformer transformer = TransformerRequests.chunkMapTransformer;
+		if (transformer == null) {
+			double xd = d - pos.x;
+			double zd = e - pos.z;
+			cir.setReturnValue(xd * xd + zd * zd);
+			return;
+		}
+
+		cir.setReturnValue(transformer.Coord.sqrDistToBounds(pos.x, 0, pos.z, d, 0, e));
 	}
 }

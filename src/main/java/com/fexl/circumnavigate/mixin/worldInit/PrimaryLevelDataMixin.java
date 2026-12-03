@@ -7,7 +7,6 @@ import com.fexl.circumnavigate.options.WorldWrappingSettings;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.serialization.Dynamic;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.world.level.storage.PrimaryLevelData;
@@ -24,8 +23,8 @@ public class PrimaryLevelDataMixin implements WorldWrappingSettingsAccessor {
 	/**
 	 * Inject wrappingSettings into the level.dat.
 	 */
-	@Inject(method = "setTagData(Lnet/minecraft/core/RegistryAccess;Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/nbt/CompoundTag;)V", at = @At(value = "TAIL"))
-	private void injectSaveData(RegistryAccess registry, CompoundTag nbt, CompoundTag playerNBT, CallbackInfo ci) {
+	@Inject(method = "setTagData(Lnet/minecraft/nbt/CompoundTag;Ljava/util/UUID;)V", at = @At(value = "TAIL"))
+	private void injectSaveData(CompoundTag nbt, java.util.UUID singlePlayerUUID, CallbackInfo ci) {
 		if(settings != null) {
 			nbt.put("WrappingSettings", WorldWrappingSettings.CODEC.encodeStart(NbtOps.INSTANCE, settings).getOrThrow());
 		}

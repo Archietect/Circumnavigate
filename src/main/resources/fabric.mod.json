@@ -1,53 +1,59 @@
 {
 	"schemaVersion": 1,
-	"id": "${mod_id}",
-	"version": "${mod_version}",
-	"name": "${mod_name}",
+	"id": "circumnavigate",
+	"version": "${version}",
+	"name": "Circumnavigate",
 	"description": "Finite, Tiled, Seamless World Wrapping",
 	"authors": [
 		"Famro Fexl",
-        "Skidam"
+		"Skidam"
 	],
 	"contact": {
 		"homepage": "https://modrinth.com/project/circumnavigate",
-		"sources": "https://github.com/FamroFexl/Circumnavigate-26.3",
-		"issues": "https://github.com/FamroFexl/Circumnavigate-26.3/issues"
+		"sources": "https://github.com/FamroFexl/Circumnavigate",
+		"issues": "https://github.com/FamroFexl/Circumnavigate/issues"
 	},
 	"license": "AGPL-3.0",
 	"icon": "assets/circumnavigate/icon.png",
 	"environment": "*",
 	"entrypoints": {
 		"main": [
-          "com.fexl.circumnavigate.Circumnavigate"
+			"com.fexl.circumnavigate.Circumnavigate"
 		],
 		"client": [
-          "com.fexl.circumnavigate.CircumnavigateClient"
+			"com.fexl.circumnavigate.CircumnavigateClient"
 		],
-        "server": [
-          "com.fexl.circumnavigate.CircumnavigateServer"
-        ]
+		"server": [
+			"com.fexl.circumnavigate.CircumnavigateServer"
+		]
 	},
-    "accessWidener": "circumnavigate.accesswidener",
-	"mixins": [
-		"minecraft.mixins.json",
-		{
-			"config": "minecraft-client.mixins.json",
-			"environment": "client"
-		}
-	],
+	"accessWidener": "circumnavigate.accesswidener",
 	"custom": {
 		"loom:injected_interfaces": {
 			"net/minecraft/server/level/ServerPlayer": ["com/fexl/circumnavigate/injected/ServerPlayerInjector"],
+			"net/minecraft/server/level/ChunkTracker": ["com/fexl/circumnavigate/injected/DimensionTransformerInjector"],
 			"net/minecraft/world/level/Level": ["com/fexl/circumnavigate/injected/DimensionTransformerInjector"],
-			"net/minecraft/world/level/BlockGetter": ["com/fexl/circumnavigate/injected/DimensionTransformerInjector"],
-			"net/minecraft/world/level/EntityGetter": ["com/fexl/circumnavigate/injected/DimensionTransformerInjector"],
-			"net/minecraft/server/level/ChunkTracker": ["com/fexl/circumnavigate/injected/DimensionTransformerInjector"]
+			"net/minecraft/world/level/BlockGetter": ["com/fexl/circumnavigate/injected/DimensionTransformerInjector", "com/fexl/circumnavigate/injected/IsClientSideInjector"],
+			"net/minecraft/world/level/LevelReader": ["com/fexl/circumnavigate/injected/DimensionTransformerInjector"],
+			"net/minecraft/world/level/chunk/ChunkSource": ["com/fexl/circumnavigate/injected/DimensionTransformerInjector"]
 		}
 	},
+	"mixins": [
+		"minecraft.mixins.json",
+		"compat.mixins.json",
+		{
+			"config": "minecraft-client.mixins.json",
+			"environment": "client"
+		},
+		{
+			"config": "compat-client.mixins.json",
+			"environment": "client"
+		}
+	],
 	"depends": {
-		"fabricloader": ">=${fabric_loader_version}",
-		"minecraft": "${mc_version}",
-		"java": ">=${java_version}",
-		"fabric-api": ">=${fabric_api_version}"
+		"fabricloader": ">=0.20.1",
+		"minecraft": "26.3",
+		"java": ">=25",
+		"fabric-api": ">=0.166.2+26.3"
 	}
 }

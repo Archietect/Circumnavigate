@@ -16,7 +16,8 @@ public class CompatMixinConfigPlugin implements IMixinConfigPlugin {
 
     @Override
     public String getRefMapperConfig() {
-        return "circumnavigate.refmap.json";
+        // 26.x ships unobfuscated classes, so no refmap is generated or needed.
+        return null;
     }
 
     @Override

@@ -32,7 +32,7 @@ import java.util.concurrent.Executor;
 @Mixin(ChunkMap.DistanceManager.class)
 public class ChunkMap$DistanceManagerMixin extends DistanceManagerMixin {
 	@Inject(method = "<init>", at = @At("TAIL"))
-	public void init(ChunkMap chunkMap, Executor dispatcher, Executor mainThreadExecutor, CallbackInfo ci) {
+	public void init(ChunkMap chunkMap, net.minecraft.world.level.TicketStorage ticketStorage, Executor dispatcher, Executor mainThreadExecutor, CallbackInfo ci) {
 		//Assigns a WorldTransformer to the DistanceManager (this is the only place it is used)
 		((TransformerAccessor) this).setTransformer(chunkMap.level.getTransformer());
 

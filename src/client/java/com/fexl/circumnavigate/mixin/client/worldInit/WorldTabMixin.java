@@ -31,7 +31,7 @@ public class WorldTabMixin {
 		rowHelper.addChild(new StringWidget(Component.literal("Wrap World"), Minecraft.getInstance().font), new LayoutSettings.LayoutSettingsImpl().alignVerticallyMiddle());
 		rowHelper.addChild(wrappingButton.create(0, 0, 44, 20, (Component) Component.empty(), (cycleButton, state) -> {
 			if(cycleButton.getValue()) {
-				Minecraft.getInstance().setScreen(new WorldWrappingSettingsScreen(createWorldScreen, cycleButton));
+				Minecraft.getInstance().setScreenAndShow(new WorldWrappingSettingsScreen(createWorldScreen, cycleButton));
 			}
 		}), new LayoutSettings.LayoutSettingsImpl().alignHorizontallyRight());
 	}

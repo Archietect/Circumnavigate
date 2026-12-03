@@ -17,13 +17,13 @@ public abstract class ServerPlayerMixin {
 	ServerPlayer thiz = (ServerPlayer) (Object) this;
 
 	@Shadow
-	public abstract ServerLevel serverLevel();
+	public abstract ServerLevel level();
 
 	/**
 	 * Wrap bed block distance check.
 	 */
 	@ModifyVariable(method = "isReachableBedBlock", at = @At("HEAD"), index = 1, argsOnly = true)
 	public BlockPos modifyBlockPos(BlockPos blockPos) {
-		return this.serverLevel().getTransformer().Block.unwrap(thiz.blockPosition(), blockPos);
+		return this.level().getTransformer().Block.unwrap(thiz.blockPosition(), blockPos);
 	}
 }

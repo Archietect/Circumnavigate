@@ -119,7 +119,7 @@ public class DimensionTransformer {
 
 		@Override
 		public ChunkPos wrap(ChunkPos chunkPos) {
-			return new ChunkPos(X.wrap(chunkPos.x), Z.wrap(chunkPos.z));
+			return new ChunkPos(X.wrap(chunkPos.x()), Z.wrap(chunkPos.z()));
 		}
 
 		public ChunkPos wrap(long chunkPos) {
@@ -128,12 +128,12 @@ public class DimensionTransformer {
 
 		@Override
 		public ChunkPos unwrap(ChunkPos refChunkPos, ChunkPos wrappedChunkPos) {
-			return new ChunkPos(X.unwrap(refChunkPos.x, wrappedChunkPos.x), Z.unwrap(refChunkPos.z, wrappedChunkPos.z));
+			return new ChunkPos(X.unwrap(refChunkPos.x(), wrappedChunkPos.x()), Z.unwrap(refChunkPos.z(), wrappedChunkPos.z()));
 		}
 
 		@Override
 		public boolean isOver(ChunkPos chunkPos) {
-			return X.isOver(chunkPos.x) || Z.isOver(chunkPos.z);
+			return X.isOver(chunkPos.x()) || Z.isOver(chunkPos.z());
 		}
 
 		private int sqrDistToBounds(int x, int z) {
@@ -148,7 +148,7 @@ public class DimensionTransformer {
 		}
 
 		public int sqrDistToBounds(ChunkPos chunkPos1, ChunkPos chunkPos2) {
-			return sqrDistToBounds(chunkPos1.x, chunkPos1.z, chunkPos2.x, chunkPos2.z);
+			return sqrDistToBounds(chunkPos1.x(), chunkPos1.z(), chunkPos2.x(), chunkPos2.z());
 		}
 
 		public int sqrDistToBounds(int xFrom, int zFrom, int xTo, int zTo) {

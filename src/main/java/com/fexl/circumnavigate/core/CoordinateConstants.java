@@ -1,11 +1,11 @@
 package com.fexl.circumnavigate.core;
 
+import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.chunk.LevelChunkSection;
 
 public class CoordinateConstants {
     /** The width of a single chunk. */
-    public static final int CHUNK_WIDTH = LevelChunkSection.SECTION_WIDTH;
+    public static final int CHUNK_WIDTH = SectionPos.SECTION_SIZE;
 
     /** A value well-beyond vanilla chunk limits used to disable WorldTransformers. */
     public static final int DISABLING_CHUNK_POS = ChunkPos.getX(ChunkPos.INVALID_CHUNK_POS)+10000;

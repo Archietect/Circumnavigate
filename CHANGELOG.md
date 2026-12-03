@@ -1,8 +1,9 @@
-# 0.8.0+26.3
+# 0.7+26.3
 
-- Started the Minecraft 26.3 Fabric port.
-- Updated to Fabric Loader 0.19.5, Fabric API 0.165.2+26.3, Loom 1.19-SNAPSHOT, Gradle 9.7.1, and Java 25.
-- Disabled Sodium and Iris compatibility mixins pending a dedicated port.
-- Removed stale intermediary interface metadata from the mod descriptor.
-- Corrected wrapped player and vehicle travel deltas before movement statistics and exhaustion are applied.
-- Wrapped farmland water probes so nearby water across a world seam is detected.
+- Completed the Minecraft 26.3 Fabric port of upstream Circumnavigate 0.7 (Minecraft 1.21.1) with full feature parity.
+- Wrapped world generation for the overworld, nether and end, including density, surface, structure and feature noise.
+- Wrapped chunk sending/tracking, block, entity, redstone, light, fluid and piston updates, movement and collisions.
+- Wrapping settings GUI, `level.dat` persistence and client/server synchronisation.
+- Restored the F3/F6 debug tooling, dev-mode debug subscriptions and wrap-bound chunk-border gizmos.
+- Added Iris `dimensionBounds` compatibility (compile-only and applied only when Iris is loaded).
+- Verified with production and dev-mode client quick-play, dedicated-server generation, and seam checks on all dimensions.

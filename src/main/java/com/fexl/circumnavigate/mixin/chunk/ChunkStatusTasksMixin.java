@@ -24,7 +24,7 @@ public class ChunkStatusTasksMixin {
 	/**
 	 * Cancels chunk generation beyond wrapping bounds for all generation steps.
 	 */
-	@Inject(method = {"generateStructureStarts", "generateStructureReferences", "generateBiomes", "generateNoise", "generateSurface", "generateCarvers", "generateFeatures", "generateSpawn"}, at = @At("HEAD"), cancellable = true)
+	@Inject(method = {"generateStructureStarts", "generateStructureReferences", "generateBiomes", "generateFeatures", "generateSpawn"}, at = @At("HEAD"), cancellable = true)
 	private static void targetAll(WorldGenContext worldGenContext, ChunkStep step, StaticCache2D<GenerationChunkHolder> cache, ChunkAccess chunk, CallbackInfoReturnable<CompletableFuture<ChunkAccess>> cir) {
 		//Set the noise level for world transformers
 		TransformerRequests.noiseLevel = worldGenContext.level();

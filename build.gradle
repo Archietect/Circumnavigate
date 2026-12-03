@@ -1,79 +1,98 @@
 plugins {
-    id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT'
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
 }
 
-def versionProperties = new Properties()
-file('versions/26.3/gradle.properties').withInputStream { versionProperties.load(it) }
+version = "${project.mod_version}+${project.minecraft_version}-fabric"
+group = project.maven_group
 
-group = 'com.fexl'
-version = '0.8.0+26.3'
 base {
-    archivesName = 'circumnavigate'
+	archivesName = project.archives_base_name
 }
 
 repositories {
-    maven { url = 'https://maven.fabricmc.net/' }
+	mavenCentral()
+
+	// Iris shader compatibility is compiled against the real mod jar; it is never bundled.
+	exclusiveContent {
+		forRepository {
+			maven {
+				name = "Modrinth"
+				url = "https://api.modrinth.com/maven"
+			}
+		}
+		filter {
+			includeGroup "maven.modrinth"
+		}
+	}
 }
 
 loom {
-    splitEnvironmentSourceSets()
-    mods {
-        circumnavigate {
-            sourceSet sourceSets.main
-            sourceSet sourceSets.client
-        }
-    }
-    accessWidenerPath = file('src/main/resources/circumnavigate.accesswidener')
-}
+	// Client-only code lives in src/client so it can never leak into a dedicated server jar.
+	splitEnvironmentSourceSets()
 
-sourceSets {
-    main {
-        java {
-            // Sodium and Iris hooks target the 1.21 rendering internals and are
-            // intentionally disabled until separately ported for 26.3.
-            exclude 'com/fexl/circumnavigate/compat/**'
-        }
-    }
-    client {
-        java {
-            exclude 'com/fexl/circumnavigate/compat/**'
-        }
-    }
+	mods {
+		"circumnavigate" {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+
+	accessWidenerPath = file("src/main/resources/circumnavigate.accesswidener")
 }
 
 dependencies {
-    minecraft "com.mojang:minecraft:${versionProperties.getProperty('minecraft_version')}"
-    implementation "net.fabricmc:fabric-loader:${versionProperties.getProperty('fabric_loader_version')}"
-    implementation "net.fabricmc.fabric-api:fabric-api:${versionProperties.getProperty('fabric_api_version')}"
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+
+	// 26.x is unobfuscated, so these are plain JVM dependencies (no modImplementation/remap).
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+	// Iris shader compat: compile only. At runtime the mixin is gated on Iris being present.
+	compileOnly "maven.modrinth:iris:${project.iris_version}"
 }
 
 processResources {
-    inputs.property 'version', project.version
-    filesMatching('fabric.mod.json') {
-        expand(
-            mod_id: 'circumnavigate',
-            mod_name: 'Circumnavigate',
-            mod_version: project.version,
-            mc_version: versionProperties.getProperty('minecraft_version'),
-            fabric_loader_version: versionProperties.getProperty('fabric_loader_version'),
-            java_version: versionProperties.getProperty('java_version'),
-            fabric_api_version: versionProperties.getProperty('fabric_api_version')
-        )
-    }
+	def version = project.version
+
+	inputs.property "version", version
+
+	filesMatching("fabric.mod.json") {
+		expand "version": version
+	}
 }
 
 tasks.withType(JavaCompile).configureEach {
-    options.encoding = 'UTF-8'
-    options.release = Integer.parseInt(versionProperties.getProperty('java_version'))
+	it.options.encoding = 'UTF-8'
+	it.options.release = 25
+}
+
+// Prints the main compile classpath, used for direct javac diagnostics during the port.
+tasks.register('printCompileClasspath') {
+	doLast {
+		println sourceSets.main.compileClasspath.asPath
+	}
+}
+
+// Prints the client compile classpath, used for direct javac diagnostics during the port.
+tasks.register('printClientCompileClasspath') {
+	doLast {
+		println sourceSets.client.compileClasspath.asPath
+	}
 }
 
 java {
-    sourceCompatibility = JavaVersion.toVersion(versionProperties.getProperty('java_version'))
-    targetCompatibility = JavaVersion.toVersion(versionProperties.getProperty('java_version'))
+	withSourcesJar()
+
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
 }
 
 jar {
-    from('LICENSE') {
-        rename { "${it}_circumnavigate" }
-    }
+	def projectName = project.name
+
+	inputs.property "projectName", projectName
+
+	from("LICENSE") {
+		rename { "${it}_$projectName" }
+	}
 }

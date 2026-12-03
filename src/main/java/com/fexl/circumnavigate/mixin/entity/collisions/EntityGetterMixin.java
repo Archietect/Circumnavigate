@@ -68,20 +68,6 @@ public interface EntityGetterMixin {
 		return wrapDistance(livingEntity, x, y, z);
 	}**/
 
-	@Inject(method = "getNearbyPlayers", at = @At("HEAD"), cancellable = true)
-	default void includeWrappedPlayers(TargetingConditions predicate, LivingEntity target, AABB area, CallbackInfoReturnable<List<Player>> cir) {
-		List<Player> list = Lists.<Player>newArrayList();
-
-		for (Player player : this.players()) {
-			DimensionTransformer transformer = player.level().getTransformer();
-			if (area.contains(transformer.Coord.X.unwrap(area.minX, player.getX()), player.getY(), transformer.Coord.Z.unwrap(area.minZ, player.getZ())) && predicate.test(target, player)) {
-				list.add(player);
-			}
-		}
-
-		cir.setReturnValue(list);
-	}
-
 	@Unique
 	private double wrapDistance(Entity entity, double x, double y, double z) {
 		return entity.level().getTransformer().SSO().Vector3D.sqrDistToBounds(entity.position(), new Vec3(x, y, z));

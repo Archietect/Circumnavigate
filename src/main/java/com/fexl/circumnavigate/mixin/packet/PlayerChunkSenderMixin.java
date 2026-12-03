@@ -44,7 +44,7 @@ public class PlayerChunkSenderMixin {
 		List<LevelChunk> list;
 		if (!this.memoryConnection && this.pendingChunks.size() > i) {
 			//list = ((List)this.pendingChunks.stream().collect(Comparators.least(i, Comparator.comparingInt(chunkPos::distanceSquared))))
-			list = ((List)this.pendingChunks.stream().collect(Comparators.least(i, Comparator.comparingInt(compare -> transformer.Chunk.sqrDistToBounds(chunkPos.toLong(), compare)))))
+			list = ((List)this.pendingChunks.stream().collect(Comparators.least(i, Comparator.comparingInt(compare -> transformer.Chunk.sqrDistToBounds(chunkPos.pack(), compare)))))
 				.stream()
 				.mapToLong(longValue -> (long) longValue)
 				.mapToObj(chunkMap::getChunkToSend)
@@ -61,7 +61,7 @@ public class PlayerChunkSenderMixin {
 		}
 
 		for (LevelChunk levelChunk : list) {
-			this.pendingChunks.remove(levelChunk.getPos().toLong());
+			this.pendingChunks.remove(levelChunk.getPos().pack());
 		}
 
 		cir.setReturnValue(list);
