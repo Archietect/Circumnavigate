@@ -29,7 +29,7 @@ public class PlayerClientInjectorMixin implements ServerPlayerInjector {
 	}
 
 	@Override
-	public ChunkPos getClientChunk() { return new ChunkPos((int) (clientX / 16), (int) (clientZ / 16)); }
+	public ChunkPos getClientChunk() { return new ChunkPos(Mth.floor(clientX / 16.0), Mth.floor(clientZ / 16.0)); }
 
 	@Override
 	public BlockPos getClientBlock() { return new BlockPos(Mth.floor(clientX), ((ServerPlayer)(Object)this).blockPosition().getY(), Mth.floor(clientZ)); }

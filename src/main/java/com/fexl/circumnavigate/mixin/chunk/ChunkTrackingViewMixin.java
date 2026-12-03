@@ -4,52 +4,21 @@ package com.fexl.circumnavigate.mixin.chunk;
 
 import com.fexl.circumnavigate.accessors.TransformerAccessor;
 import com.fexl.circumnavigate.core.DimensionTransformer;
-import com.fexl.circumnavigate.storage.TransformerRequests;
-import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.server.level.ChunkTrackingView;
 import net.minecraft.world.level.ChunkPos;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyVariable;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.function.Consumer;
 
 @Mixin(ChunkTrackingView.class)
 public interface ChunkTrackingViewMixin {
 	/**
-	 * Checks if a chunk is within a distance. Modified to support wrapping.
+	 * The wrapped distance check lives in {@link ChunkTrackingView$PositionedMixin#containsWrappedChunk(int, int, boolean, org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable)}
+	 * so that it can use the transformer stored on the view. {@code isWithinDistance} itself is intentionally left
+	 * vanilla: it is also called from the client's section occlusion graph, where coordinates must not be wrapped or
+	 * rejected.
 	 */
-	@Inject(method = "isWithinDistance", at = @At("HEAD"), cancellable = true)
-	private static void checkWrappedChunks(int centerX, int centerZ, int viewDistance, int x, int z, boolean serachAllChunks, CallbackInfoReturnable<Boolean> cir) {
-		//Because isWithinDistance is a static method, it requires an exterior transformer instance that can't be passed down.
-		DimensionTransformer transformer = TransformerRequests.chunkMapTransformer.SSO();
-
-		//Don't include chunks that extend past the bounds.
-		if(transformer.Chunk.X.isOver(x) || transformer.Chunk.Z.isOver(z)) cir.setReturnValue(false);
-	}
-
-	/**
-	 * Unwrap X Chunk position
-	 */
-	@ModifyVariable(method = "isWithinDistance", at = @At("HEAD"), index = 3, argsOnly = true)
-	private static int modifyX(int x, @Local(index = 0, argsOnly = true) int centerX) {
-		DimensionTransformer transformer = TransformerRequests.chunkMapTransformer.SSO();
-
-		return transformer.Chunk.X.unwrap(centerX, x);
-	}
-
-	/**
-	 * Unwrap Z Chunk position
-	 */
-	@ModifyVariable(method = "isWithinDistance", at = @At("HEAD"), index = 4, argsOnly = true)
-	private static int modifyZ(int z, @Local(index = 1, argsOnly = true) int centerZ) {
-		DimensionTransformer transformer = TransformerRequests.chunkMapTransformer.SSO();
-
-		return transformer.Chunk.Z.unwrap(centerZ, z);
-	}
 
 	/**
 	 * @author Famro Fexl

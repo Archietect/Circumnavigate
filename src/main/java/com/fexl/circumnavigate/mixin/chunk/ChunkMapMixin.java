@@ -8,6 +8,7 @@ import com.fexl.circumnavigate.storage.TransformerRequests;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.*;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.LevelChunk;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -19,6 +20,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class ChunkMapMixin {
 
 	@Final @Shadow public ServerLevel level;
+
+	/**
+	 * The view center from before the current {@code applyChunkTrackingView} call, used to detect large jumps.
+	 */
+	@Unique private ChunkPos circumnavigate$previousViewCenter;
 	
 	/**
 	 * Players will track wrapped chunks as part of their tracking view.
@@ -44,11 +50,44 @@ public abstract class ChunkMapMixin {
 	}
 
 	/**
-	 * Stores the serverLevel for usage further down the call chain where it was not passed.
+	 * Stores the serverLevel for usage further down the call chain and remembers the view center so a large
+	 * jump can be detected after the view has been applied.
 	 */
 	@Inject(method = "applyChunkTrackingView", at = @At("HEAD"))
 	public void captureLevel(ServerPlayer player, ChunkTrackingView chunkTrackingView, CallbackInfo ci) {
 		TransformerRequests.chunkMapTransformer = player.level().getTransformer();
+		circumnavigate$previousViewCenter = player.getChunkTrackingView() instanceof ChunkTrackingView.Positioned positioned ? positioned.center() : null;
+	}
+
+	/**
+	 * Chunk packets are sent at client coordinates relative to the player's client chunk. When the client is
+	 * teleported far enough, chunks that never left the server's tracking view can still cross to the other side
+	 * of the wrap and therefore need a different client coordinate. Vanilla {@code difference} only sends chunks
+	 * that entered the view, so those chunks would be dropped by the client's chunk storage and never re-sent,
+	 * leaving holes at the seam. Re-sending the whole view after a large jump fixes the client coordinates.
+	 */
+	@Inject(method = "applyChunkTrackingView", at = @At("TAIL"))
+	public void resendAfterClientJump(ServerPlayer player, ChunkTrackingView chunkTrackingView, CallbackInfo ci) {
+		ChunkPos previousCenter = circumnavigate$previousViewCenter;
+		circumnavigate$previousViewCenter = null;
+
+		if (previousCenter == null || !(chunkTrackingView instanceof ChunkTrackingView.Positioned positioned)) return;
+
+		DimensionTransformer transformer = player.level().getTransformer();
+		if (!transformer.isWrapped()) return;
+
+		int dx = Math.abs(positioned.center().x() - previousCenter.x());
+		int dz = Math.abs(positioned.center().z() - previousCenter.z());
+		dx = Math.min(dx, transformer.xWidth - dx);
+		dz = Math.min(dz, transformer.zWidth - dz);
+
+		//A one chunk move can happen during normal movement and cannot flip a chunk that is still in view.
+		if (dx <= 2 && dz <= 2) return;
+
+		chunkTrackingView.forEach(chunkPos -> {
+			LevelChunk chunk = ((ChunkMap) (Object) this).getChunkToSend(chunkPos.pack());
+			if (chunk != null) player.connection.chunkSender.markChunkPendingToSend(chunk);
+		});
 	}
 
 	/**
