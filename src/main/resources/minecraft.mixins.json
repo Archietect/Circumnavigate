@@ -16,6 +16,7 @@
     "block.blocks.piston.PistonBaseBlockMixin",
     "block.blocks.piston.PistonHeadBlockMixin",
     "block.blocks.piston.PistonStructureResolverMixin",
+    "chunk.ChunkMapInvoker",
     "chunk.ChunkMapMixin",
     "chunk.ChunkStatusTasksMixin",
     "chunk.ChunkTrackerMixin",

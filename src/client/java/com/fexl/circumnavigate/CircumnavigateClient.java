@@ -7,6 +7,7 @@ import com.fexl.circumnavigate.core.DimensionTransformer;
 import com.fexl.circumnavigate.network.packet.DimensionWrappingPayload;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworking;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.world.level.ChunkPos;
 
@@ -27,6 +28,21 @@ public class CircumnavigateClient implements ClientModInitializer {
 		//Read an incoming transformer from the server. Received during server configuration.
 		ClientConfigurationNetworking.registerGlobalReceiver(DimensionWrappingPayload.TYPE, (((payload, context) -> {
 			TransformersStorage.setTransformer(payload.levelKey(), new DimensionTransformer(payload.wrappingSettings(), true));
+		})));
+
+		//Runtime updates from the /circumnavigate command. The configuration-phase receiver
+		//above only runs when joining, so changes made while connected need this second path.
+		//Apply the transformer immediately instead of scheduling it: Fabric handles play
+		//payloads on the packet processor thread in packet order, and the server sends this
+		//payload between the old forget packets and the new chunk packets. Deferring the
+		//update would let those new chunks be processed with the stale transformer.
+		ClientPlayNetworking.registerGlobalReceiver(DimensionWrappingPayload.TYPE, (((payload, context) -> {
+			DimensionTransformer transformer = new DimensionTransformer(payload.wrappingSettings(), true);
+			TransformersStorage.setTransformer(payload.levelKey(), transformer);
+
+			if (context.client().level != null && context.client().level.dimension().equals(payload.levelKey())) {
+				context.client().level.setTransformer(transformer);
+			}
 		})));
 
 		copyShader();

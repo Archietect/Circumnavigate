@@ -18,7 +18,7 @@ public record DimensionWrappingPayload(ResourceKey<Level> levelKey, DimensionWra
 	public static final CustomPacketPayload.Type<DimensionWrappingPayload> TYPE = CustomPacketPayload.createType("debug/circumnavigate/wrapping_data");
 
 	private DimensionWrappingPayload(FriendlyByteBuf buffer) {
-		this(buffer.readResourceKey(Registries.DIMENSION), new DimensionWrappingSettings(buffer.readInt(), buffer.readInt(), buffer.readInt(), buffer.readInt(), buffer.readEnum(DimensionWrappingSettings.Axis.class), buffer.readInt(), false));
+		this(buffer.readResourceKey(Registries.DIMENSION), new DimensionWrappingSettings(buffer.readInt(), buffer.readInt(), buffer.readInt(), buffer.readInt(), buffer.readEnum(DimensionWrappingSettings.Axis.class), buffer.readInt(), buffer.readBoolean()));
 	}
 
 	private void write(FriendlyByteBuf buffer) {
@@ -29,6 +29,7 @@ public record DimensionWrappingPayload(ResourceKey<Level> levelKey, DimensionWra
 		buffer.writeInt(wrappingSettings.zChunkBoundMax());
 		buffer.writeEnum(wrappingSettings.shiftAxis());
 		buffer.writeInt(wrappingSettings.shiftAmount());
+		buffer.writeBoolean(wrappingSettings.useWrappedWorldGen());
 	}
 
 	@Override

@@ -2,9 +2,11 @@
 
 package com.fexl.circumnavigate;
 
+import com.fexl.circumnavigate.commands.CircumnavigateCommand;
 import com.fexl.circumnavigate.network.packet.DimensionWrappingPayload;
 import net.fabricmc.api.ModInitializer;
 
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
@@ -19,6 +21,11 @@ public class Circumnavigate implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		PayloadTypeRegistry.clientboundConfiguration().register(DimensionWrappingPayload.TYPE, DimensionWrappingPayload.STREAM_CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(DimensionWrappingPayload.TYPE, DimensionWrappingPayload.STREAM_CODEC);
+
+		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+			CircumnavigateCommand.register(dispatcher)
+		);
 
 		/**
 		PayloadTypeRegistry.playS2C().register(ChunkLoadingLevelsPayload.TYPE, ChunkLoadingLevelsPayload.STREAM_CODEC);

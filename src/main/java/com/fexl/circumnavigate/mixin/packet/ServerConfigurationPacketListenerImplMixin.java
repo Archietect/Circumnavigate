@@ -4,7 +4,6 @@
 
 package com.fexl.circumnavigate.mixin.packet;
 
-import com.fexl.circumnavigate.core.DimensionTransformer;
 import com.fexl.circumnavigate.network.packet.DimensionWrappingPayload;
 import net.fabricmc.fabric.api.networking.v1.ServerConfigurationNetworking;
 import net.minecraft.server.level.ServerLevel;
@@ -19,8 +18,10 @@ public class ServerConfigurationPacketListenerImplMixin {
 	ServerConfigurationPacketListenerImpl thiz = (ServerConfigurationPacketListenerImpl) (Object) this;
 	@Inject(method = "startConfiguration", at = @At("HEAD"))
 	public void startConfiguration(CallbackInfo ci) {
+		//Do not gate this on canSend: the client's channel list is not available yet at the
+		//start of configuration, but the client has already registered the payload type.
 		for(ServerLevel level : thiz.server.getAllLevels()) {
-			if (level.getTransformer().equals(DimensionTransformer.DISABLED)) {
+			if (!level.getTransformer().isWrapped()) {
 				continue;
 			}
 			ServerConfigurationNetworking.send(thiz, new DimensionWrappingPayload(level.dimension(), level.getTransformer().wrappingSettings));

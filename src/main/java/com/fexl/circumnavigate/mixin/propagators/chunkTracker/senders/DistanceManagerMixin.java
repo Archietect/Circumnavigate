@@ -43,4 +43,10 @@ public abstract class DistanceManagerMixin implements TransformerAccessor {
 	public void setTransformer(DimensionTransformer transformer) {
 		this.transformer = transformer;
 	}
+
+	@Override
+	public void refreshTransformer(DimensionTransformer transformer) {
+		this.setTransformer(transformer);
+		this.assignTransformers();
+	}
 }

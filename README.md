@@ -19,6 +19,7 @@ Watch [this video](https://www.youtube.com/watch?v=bmkUSeLEE7Y) or read the [wik
 - Proper nether limits and portal handling
 - Overworld wrapped world generation
 - Nether wrapped world generation
+- Multiplayer-safe runtime wrapping commands
 
 **Future Updates (🔴 Alpha):** (not exclusive)
 - Entity handling (pathing)
@@ -55,6 +56,24 @@ This tree is a port of Circumnavigate to **Minecraft 26.3** (Fabric). All game c
 ```
 
 The jar is written to `build/libs/`.
+
+**Multiplayer commands**
+
+Wrapping can be inspected and changed on a running server without restarting it. The commands require gamemaster permission (level 2) and are available as both `/circumnavigate` and `/circ`:
+
+| Command | Description |
+| --- | --- |
+| `/circ info [dimension]` | Show the wrapping settings of a dimension. |
+| `/circ list` | Show every dimension and whether it is wrapped. |
+| `/circ set <dimension> <xMin> <xMax> <zMin> <zMax> [axis] [shift] [wrappedWorldGen]` | Set the chunk bounds (and optionally the shift and wrapped world generation). |
+| `/circ bounds <dimension> <min> <max>` | Set square X/Z bounds. |
+| `/circ shift <dimension> <X\|Z> <amount>` | Change the world shift. |
+| `/circ wrappedworldgen <dimension> <true\|false>` | Toggle wrapped world generation. |
+| `/circ preset <name>` | Apply a preset to the overworld and nether. |
+| `/circ disable <dimension>` | Disable wrapping for a dimension. |
+| `/circ save` | Write the settings to `level.dat`. |
+
+Changes are pushed to every connected client immediately: the server sends the new transformer, forgets the old chunk copies, wraps players and entities that fell outside the new bounds, and rebuilds the chunk tracking views. Settings are also saved automatically after each change.
 
 **Port notes**
 
