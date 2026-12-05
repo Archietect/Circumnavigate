@@ -6,6 +6,7 @@
 - Re-send the player's chunk view at the new client coordinates after a large teleport, so chunks that crossed the wrap are not dropped by the client's chunk storage.
 - Chunk generation is now cancelled for chunks outside the wrapping bounds, including the 26.3 terrain step.
 - Fixed negative chunk coordinates being truncated instead of floored when computing the player's client chunk.
+- Fixed an invisible wall and rubber-banding at the world bounds in worlds that contain chunks generated past the bounds by older builds. Server collision checks now always read the wrapped chunk.
 
 - Completed the Minecraft 26.3 Fabric port of upstream Circumnavigate 0.7 (Minecraft 1.21.1) with full feature parity.
 - Wrapped world generation for the overworld, nether and end, including density, surface, structure and feature noise.
